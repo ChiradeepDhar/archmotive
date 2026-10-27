@@ -62,7 +62,7 @@ Out of scope:
 | Browser hardening | Strict CSP (no inline or external scripts; WebAssembly compile only), HSTS, frame blocking, nosniff, Permissions-Policy, COOP and CORP. | `public/_headers` |
 | Solutions kept out of the bundle | Reference and alternative implementations are used by tests only; a bundle check confirms they are not shipped. | `src/content/booking/code.ts` |
 | Supply chain | `npm ci --ignore-scripts`, lockfile, pinned Wrangler, GitHub Actions pinned to commit SHAs, Dependabot for npm and Actions. | `.github/` |
-| Continuous checks | Typecheck, 285 engine, content, row-level security and sync tests, npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
+| Continuous checks | Typecheck, 299 engine, content, row-level security, sync and sign-in tests, npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
 | Deploy gate | Cloudflare deploys only after every CI check passes. | `.github/workflows/ci.yml` |
 | Row-level security | Every table owned per user; `anon` has no access; checkpoints and runs immutable; no TRUNCATE; size limits; tested in CI against real PostgreSQL, including a check that the tests catch a disabled or loosened policy. | `supabase/migrations/`, `tests/db/rls.test.ts` |
 | Sign-in | GitHub OAuth only (email sign-in off), PKCE flow, no repository access requested. | `src/app/supabase.ts`, `docs/SUPABASE_SETUP.md` |

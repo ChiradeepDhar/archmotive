@@ -48,7 +48,7 @@ backups and error reporting.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # engine, content validation, row-level security, sync, sign-in gate (297 tests)
+npm test           # engine, content validation, row-level security, sync, sign-in gate, homepage (299 tests)
 npm run typecheck
 npm run build      # production build in dist/
 npm run preview    # serves dist/ with the production security headers from public/_headers
