@@ -59,5 +59,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     testTimeout: 30000,
+    // Each database test file builds a fresh PostgreSQL with every migration; under a parallel run
+    // that setup can exceed the 10 s default.
+    hookTimeout: 60000,
   },
 });
