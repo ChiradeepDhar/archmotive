@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Catalog } from "@/content";
 import { useApp } from "@/app/AppContext";
+import { providerNames } from "@/app/auth";
 import { useContent } from "@/app/ContentContext";
 import { CatalogGate } from "@/ui/ContentState";
 import { MILESTONES, XP_RULES, currentChapter, dailyRecommendation, dateKey, isChapterUnlocked, observeConcepts, weekKeys } from "@/app/progress";
@@ -18,7 +19,7 @@ export function Dashboard() {
 }
 
 function DashboardInner() {
-  const { owner, progress, prefs, ready, gated, account, openSignIn } = useApp();
+  const { owner, progress, prefs, ready, gated, account, openSignIn, providers } = useApp();
   const content = useContent();
   const catalog = content.catalog as Catalog;
   const chapters = content.chapters;
@@ -54,10 +55,10 @@ function DashboardInner() {
           <span className="min-w-0 flex-1">
             {account?.expired
               ? `Your session has ended. Sign in again as ${account.name} to run scenarios and sync your work.`
-              : "Browse the track and read any mission. Sign in with GitHub to run your code and keep your progress. It's free."}
+              : `Browse the track and read any mission. Sign in with ${providerNames(providers)} to run your code and keep your progress. It's free.`}
           </span>
           <Button size="sm" variant="primary" onClick={() => openSignIn(account?.expired ? "expired" : "progress")}>
-            {account?.expired ? "Sign in again" : "Sign in with GitHub"}
+            {account?.expired ? "Sign in again" : "Sign in"}
           </Button>
         </div>
       )}

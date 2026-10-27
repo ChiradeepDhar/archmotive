@@ -1,6 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { LAST_ACCOUNT_KEY, MIGRATE_KEY, RETURN_KEY, needsSignIn, safeReturnPath, session as tabSession, type GateReason } from "./auth";
+import {
+  LAST_ACCOUNT_KEY,
+  LAST_PROVIDER_KEY,
+  MIGRATE_KEY,
+  RETURN_KEY,
+  enabledProviders,
+  isAuthProvider,
+  needsSignIn,
+  safeReturnPath,
+  session as tabSession,
+  type AuthProvider,
+  type GateReason,
+} from "./auth";
 import { planGuestMigration } from "./merge";
 import {
   OWNER_GUEST,
@@ -14,7 +26,7 @@ import {
   type Prefs,
   type ProgressRec,
 } from "./store";
-import { AUTH_CALLBACK_PATH, supabase } from "./supabase";
+import { AUTH_CALLBACK_PATH, fetchAuthSettings, supabase } from "./supabase";
 import { SyncEngine, supabaseRemote, type SyncStatus } from "./sync";
 
 export interface Account {
@@ -48,7 +60,11 @@ interface AppState {
   signInPrompt: GateReason | null;
   openSignIn: (reason: GateReason) => void;
   closeSignIn: () => void;
-  signIn: (opts?: { moveGuestWork?: boolean }) => Promise<void>;
+  /** Sign-in providers switched on in Supabase, in the order to offer them. */
+  providers: AuthProvider[];
+  /** The provider used last on this browser, offered first when signing in again. */
+  lastProvider: AuthProvider | null;
+  signIn: (opts?: { moveGuestWork?: boolean; provider?: AuthProvider }) => Promise<void>;
   signOut: (opts: { removeLocal: boolean; force?: boolean }) => Promise<{ ok: true } | { ok: false; pending: number }>;
   deleteAccount: () => Promise<void>;
   /** Set after sign-in when this browser holds guest work that could move into the account. */
@@ -121,6 +137,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [migration, setMigration] = useState<AppState["migration"]>(null);
   const [migrationNotice, setMigrationNotice] = useState<string[] | null>(null);
   const [signInPrompt, setSignInPrompt] = useState<GateReason | null>(null);
+  const [providers, setProviders] = useState<AuthProvider[]>(["github"]);
+  const [lastProvider, setLastProvider] = useState<AuthProvider | null>(() => {
+    const saved = local.get<string>(LAST_PROVIDER_KEY);
+    return isAuthProvider(saved) ? saved : null;
+  });
+
+  // Ask Supabase which providers are on, so a provider appears here as soon as it is enabled there.
+  useEffect(() => {
+    if (!sb) return;
+    let live = true;
+    fetchAuthSettings().then((settings) => live && settings && setProviders(enabledProviders(settings)));
+    return () => {
+      live = false;
+    };
+  }, [sb]);
   const [message, setMessage] = useState("");
   const clearTimer = useRef<number>();
   const engine = useRef<SyncEngine | null>(null);
@@ -245,17 +276,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [gated, signInPrompt]);
 
   const signIn = useCallback(
-    async (opts?: { moveGuestWork?: boolean }) => {
+    async (opts?: { moveGuestWork?: boolean; provider?: AuthProvider }) => {
       if (!sb) return;
+      const provider = opts?.provider ?? (lastProvider && providers.includes(lastProvider) ? lastProvider : providers[0]);
       tabSession.set(RETURN_KEY, safeReturnPath(`${window.location.pathname}${window.location.search}`));
       if (opts?.moveGuestWork) tabSession.set(MIGRATE_KEY, "1");
+      local.set(LAST_PROVIDER_KEY, provider);
+      setLastProvider(provider);
       const { error } = await sb.auth.signInWithOAuth({
-        provider: "github",
-        options: { redirectTo: `${window.location.origin}${AUTH_CALLBACK_PATH}` },
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}${AUTH_CALLBACK_PATH}`,
+          // Let people with several Google accounts choose, instead of silently using the last one.
+          ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
+        },
       });
       if (error) throw error;
     },
-    [sb],
+    [sb, providers, lastProvider],
   );
 
   const value = useMemo<AppState>(
@@ -292,6 +330,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       signInPrompt,
       openSignIn: (reason) => setSignInPrompt(reason),
       closeSignIn: () => setSignInPrompt(null),
+      providers,
+      lastProvider,
       signIn,
       signOut: async ({ removeLocal, force }) => {
         if (!sb) return { ok: true };
@@ -341,7 +381,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     // account is derived from session and lastAccount, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [owner, prefs, progress, reloadProgress, persistent, authReady, loadedFor, syncedFor, sb, session, lastAccount, sync, sessionUserId, migration, migrationNotice, gated, signInPrompt, signIn, announce],
+    [owner, prefs, progress, reloadProgress, persistent, authReady, loadedFor, syncedFor, sb, session, lastAccount, sync, sessionUserId, migration, migrationNotice, gated, signInPrompt, providers, lastProvider, signIn, announce],
   );
 
   return (
