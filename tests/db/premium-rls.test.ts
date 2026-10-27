@@ -35,11 +35,21 @@ beforeAll(async () => {
 
 describe("entitlements", () => {
   it("has_premium is true only for an active entitlement", async () => {
-    const check = (uid: string | null) => as(uid ? "authenticated" : "anon", uid, () => db.query<{ p: boolean }>(`select public.has_premium() as p`)).then((r) => r.rows[0].p);
+    const check = (uid: string) => as("authenticated", uid, () => db.query<{ p: boolean }>(`select public.has_premium() as p`)).then((r) => r.rows[0].p);
     expect(await check(PREMIUM)).toBe(true);
     expect(await check(FREE)).toBe(false);
     expect(await check(EXPIRED)).toBe(false);
-    expect(await check(null)).toBe(false);
+  });
+
+  it("has_premium runs with the caller's rights, and visitors cannot call it", async () => {
+    const r = await db.query<{ definer: boolean }>(`select prosecdef as definer from pg_proc where proname = 'has_premium'`);
+    expect(r.rows).toEqual([{ definer: false }]);
+    await expect(as("anon", null, () => db.query(`select public.has_premium()`))).rejects.toThrow(/permission denied/);
+  });
+
+  it("visitors still read free content without calling has_premium", async () => {
+    const r = await as("anon", null, () => db.query(`select 1 from public.exercise_versions where exercise_id = 'drill:vip'`));
+    expect(r.rows).toEqual([]);
   });
 
   it("premium content opens for an active entitlement only", async () => {
