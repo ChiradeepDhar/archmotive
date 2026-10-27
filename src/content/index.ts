@@ -1,34 +1,17 @@
-import type { ConceptId } from "@/engine/scenario";
-import { CHAPTERS, chapterByNumber } from "./booking/chapters";
-import { DRILLS, drillById } from "./booking/drills";
-import type { Chapter, Drill, Mission } from "./types";
+// Exercises are content, served by the registry (see registry.ts). This module keeps what is
+// part of the app itself: the simulated API learners program against and the runtime rules.
+import type { Catalog, CatalogEntry, Mission } from "./types";
 
-export type { Chapter, Drill, Mission };
-export { CHAPTERS, DRILLS, chapterByNumber, drillById };
-
+export type { Catalog, CatalogEntry, Chapter, ConceptInfo, Drill, Mission, TrackInfo } from "./types";
 export { TRACK } from "./catalog";
 
-export const CONCEPTS: Record<ConceptId, { title: string; summary: string }> = {
-  invariants: { title: "Invariants and validation", summary: "Rules the system keeps under every input." },
-  "state-machines": { title: "State transitions", summary: "Which changes are legal from which state." },
-  idempotency: { title: "Idempotency", summary: "Repeated requests and events take effect once." },
-  ordering: { title: "Event ordering", summary: "Acting correctly when events arrive late or out of order." },
-  reconciliation: { title: "Reconciliation and compensation", summary: "Repairing what cannot be undone." },
-  "retry-safety": { title: "Retry safety", summary: "Recovering from partial failure without losing or repeating work." },
-  "cache-consistency": { title: "Cache consistency", summary: "Bounding staleness while protecting the database." },
-  compatibility: { title: "Backward compatibility", summary: "Changing formats without breaking existing clients." },
-};
-
-export const CONCEPT_IDS = Object.keys(CONCEPTS) as ConceptId[];
-
 /** Mission ids: "ch3" for chapters, "drill:webhook-storm" for drills. */
-export function missionById(id: string): Mission | undefined {
-  if (id.startsWith("drill:")) return drillById(id.slice(6));
-  const n = /^ch(\d)$/.exec(id);
-  return n ? chapterByNumber(Number(n[1])) : undefined;
-}
-
 export const missionId = (m: Mission) => (m.kind === "chapter" ? m.id : `drill:${m.id}`);
+
+export const chaptersOf = (c: Catalog): CatalogEntry[] =>
+  c.exercises.filter((e) => e.kind === "chapter").sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+export const drillsOf = (c: Catalog): CatalogEntry[] => c.exercises.filter((e) => e.kind === "drill").sort((a, b) => a.position - b.position);
+export const conceptTitle = (c: Catalog | null | undefined, id: string) => c?.concepts.find((x) => x.id === id)?.title ?? id;
 
 export interface ApiDoc {
   signature: string;

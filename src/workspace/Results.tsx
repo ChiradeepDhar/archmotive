@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CheckOutcome, GradeResult } from "@/engine/grade";
 import { compact } from "@/engine/scenario";
 import type { Effect, RunTrace, StepRecord } from "@/engine/types";
-import { CONCEPTS } from "@/content";
+import { useContent } from "@/app/ContentContext";
 import { Badge, Json, StatusIcon, Tabs, cx, type Tone } from "@/ui/kit";
 
 export type ResultTab = "checks" | "timeline" | "state" | "logs";
@@ -147,6 +147,7 @@ function StepRow({ rec, start, highlighted, onSelect }: { rec: StepRecord; start
 }
 
 function CheckCard({ c, onEvidence }: { c: CheckOutcome; onEvidence: (seq: number) => void }) {
+  const { conceptTitle } = useContent();
   const [open, setOpen] = useState(c.status === "failed");
   useEffect(() => setOpen(c.status === "failed"), [c.status]);
   return (
@@ -161,7 +162,7 @@ function CheckCard({ c, onEvidence }: { c: CheckOutcome; onEvidence: (seq: numbe
         </span>
         <span className="hidden shrink-0 gap-1 sm:flex">
           {c.concepts.map((k) => (
-            <Badge key={k}>{CONCEPTS[k].title}</Badge>
+            <Badge key={k}>{conceptTitle(k)}</Badge>
           ))}
         </span>
       </button>

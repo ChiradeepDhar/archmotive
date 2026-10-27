@@ -1,15 +1,8 @@
 import type { BuiltScenario, HandlerName } from "./types";
 import type { TraceView } from "./judge-runtime";
 
-export type ConceptId =
-  | "invariants"
-  | "state-machines"
-  | "idempotency"
-  | "ordering"
-  | "reconciliation"
-  | "retry-safety"
-  | "cache-consistency"
-  | "compatibility";
+/** A concept from the published taxonomy, such as "idempotency". Concepts are content, not code. */
+export type ConceptId = string;
 
 export interface CheckEvidence {
   seqs: number[];

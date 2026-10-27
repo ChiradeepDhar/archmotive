@@ -59,6 +59,7 @@ create table public.exercises (
   position         int  not null default 0,
   current_revision int,
   current_hash     text check (current_hash ~ '^[0-9a-f]{64}$'),
+  scenario_id      text check (scenario_id ~ '^[a-z0-9][a-z0-9.-]{0,119}$'),
   scenario_version int,
   published        boolean not null default false,
   updated_at       timestamptz not null default now(),

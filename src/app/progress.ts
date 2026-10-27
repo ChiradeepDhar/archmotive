@@ -1,5 +1,5 @@
 // Progression rules. Every number shown to the learner comes from these rules and their own runs.
-import { CHAPTERS, CONCEPTS, CONCEPT_IDS, DRILLS, type Chapter, type Drill, type Mission } from "@/content";
+import { chaptersOf, drillsOf, type Catalog, type CatalogEntry, type Mission } from "@/content";
 import type { ConceptId } from "@/engine/scenario";
 import type { GradeResult } from "@/engine/grade";
 import type { ProgressRec, RunRec } from "./store";
@@ -43,12 +43,12 @@ export function isChapterUnlocked(p: ProgressRec, n: number) {
   return n === 1 || p.chapters[n - 1]?.status === "completed";
 }
 
-export function isDrillUnlocked(p: ProgressRec, d: Drill) {
-  return p.chapters[d.prerequisite]?.status === "completed";
+export function isDrillUnlocked(p: ProgressRec, d: { prerequisite: number | null }) {
+  return d.prerequisite === null || p.chapters[d.prerequisite]?.status === "completed";
 }
 
-export function currentChapter(p: ProgressRec): Chapter | undefined {
-  return CHAPTERS.find((c) => p.chapters[c.number]?.status !== "completed");
+export function currentChapter(p: ProgressRec, cat: Catalog): CatalogEntry | undefined {
+  return chaptersOf(cat).find((c) => p.chapters[c.number!]?.status !== "completed");
 }
 
 /** Applies a finished run to progress. Pure; returns the new record and what to celebrate. */
@@ -59,6 +59,7 @@ export function applyRun(
   result: GradeResult,
   now: number,
   timeZone: string,
+  cat: Catalog,
 ): { progress: ProgressRec; celebrations: Celebration[] } {
   const p: ProgressRec = structuredClone(prev);
   const out: Celebration[] = [];
@@ -98,7 +99,8 @@ export function applyRun(
         out.push({ kind: "completed", mission, xp: xpFor("chapter"), anticipated });
         milestone("first-chapter");
         if (anticipated) milestone("anticipated");
-        if (CHAPTERS.every((c) => p.chapters[c.number]?.status === "completed")) milestone("track-complete");
+        const track = chaptersOf(cat).filter((c) => c.trackId === mission.trackId);
+        if (track.length && track.every((c) => p.chapters[c.number!]?.status === "completed")) milestone("track-complete");
       }
     } else {
       const entry = p.drills[mission.id] ?? { status: "in_progress", startedAt: now };
@@ -112,7 +114,7 @@ export function applyRun(
   return { progress: p, celebrations: out };
 }
 
-export function applyRobust(prev: ProgressRec, chapter: Chapter, now: number): { progress: ProgressRec; awarded: boolean } {
+export function applyRobust(prev: ProgressRec, chapter: { id: string }, now: number): { progress: ProgressRec; awarded: boolean } {
   const key = `robust:${chapter.id}`;
   if (prev.milestones[key]) return { progress: prev, awarded: false };
   const p = structuredClone(prev);
@@ -131,13 +133,12 @@ export interface ConceptObservation {
   lastResult?: { passed: boolean; at: number; scenarioId: string; title: string };
 }
 
-const scenarioTitle = (scenarioId: string) =>
-  [...CHAPTERS, ...DRILLS].find((m) => m.scenario.id === scenarioId)?.title ?? scenarioId;
+const scenarioTitle = (cat: Catalog, scenarioId: string) => cat.exercises.find((m) => m.scenarioId === scenarioId)?.title ?? scenarioId;
 
 /** What the learner's runs actually demonstrated, per concept. Small samples, stated as such. */
-export function observeConcepts(runs: RunRec[]): ConceptObservation[] {
+export function observeConcepts(runs: RunRec[], cat: Catalog): ConceptObservation[] {
   const sorted = [...runs].filter((r) => r.runStatus === "completed").sort((a, b) => a.createdAt - b.createdAt);
-  return CONCEPT_IDS.map((concept) => {
+  return cat.concepts.map(({ id: concept, title }) => {
     const passed = new Map<string, number>();
     let last: ConceptObservation["lastResult"];
     for (const r of sorted) {
@@ -145,12 +146,12 @@ export function observeConcepts(runs: RunRec[]): ConceptObservation[] {
       if (!relevant.length) continue;
       const ok = relevant.every((c) => c.status === "passed");
       if (ok && !passed.has(r.scenarioId)) passed.set(r.scenarioId, r.createdAt);
-      last = { passed: ok, at: r.createdAt, scenarioId: r.scenarioId, title: scenarioTitle(r.scenarioId) };
+      last = { passed: ok, at: r.createdAt, scenarioId: r.scenarioId, title: scenarioTitle(cat, r.scenarioId) };
     }
     return {
       concept,
-      title: CONCEPTS[concept].title,
-      passedIn: [...passed].map(([scenarioId, at]) => ({ scenarioId, at, title: scenarioTitle(scenarioId) })),
+      title,
+      passedIn: [...passed].map(([scenarioId, at]) => ({ scenarioId, at, title: scenarioTitle(cat, scenarioId) })),
       lastResult: last,
     };
   });
@@ -165,7 +166,7 @@ function hash(s: string) {
 export const dailySeed = (day: string, drillId: string) => (hash(`${day}:${drillId}`) % 99_991) + 1;
 
 export interface Recommendation {
-  drill: Drill;
+  drill: CatalogEntry;
   seed: number;
   reason: string;
 }
@@ -174,36 +175,36 @@ export interface Recommendation {
  * Today's drill. Rules, in order: follow up a concept whose latest check failed; revisit a concept
  * demonstrated only once, three or more days ago; otherwise rotate through unlocked drills.
  */
-export function dailyRecommendation(p: ProgressRec, runs: RunRec[], now: number, timeZone: string): Recommendation | null {
+export function dailyRecommendation(p: ProgressRec, runs: RunRec[], now: number, timeZone: string, cat: Catalog): Recommendation | null {
   const day = dateKey(now, timeZone);
-  const unlocked = DRILLS.filter((d) => isDrillUnlocked(p, d));
+  const unlocked = drillsOf(cat).filter((d) => isDrillUnlocked(p, d));
   if (!unlocked.length) return null;
-  const obs = observeConcepts(runs);
-  const pick = (pool: Drill[]) => pool[hash(day) % pool.length];
+  const obs = observeConcepts(runs, cat);
+  const pick = (pool: CatalogEntry[]) => pool[hash(day) % pool.length];
 
   const struggling = obs.filter((o) => o.lastResult && !o.lastResult.passed);
   for (const o of struggling) {
-    const pool = unlocked.filter((d) => d.concepts.includes(o.concept) && d.scenario.id !== o.lastResult!.scenarioId);
+    const pool = unlocked.filter((d) => d.concepts.includes(o.concept) && d.scenarioId !== o.lastResult!.scenarioId);
     if (pool.length) {
       const drill = pick(pool);
-      return { drill, seed: dailySeed(day, drill.id), reason: `Your latest ${o.title.toLowerCase()} check failed in "${o.lastResult!.title}". This drill practises the same idea in a different situation.` };
+      return { drill, seed: dailySeed(day, drill.slug), reason: `Your latest ${o.title.toLowerCase()} check failed in "${o.lastResult!.title}". This drill practises the same idea in a different situation.` };
     }
   }
   const threeDays = 3 * 24 * 3600 * 1000;
   for (const o of obs) {
     if (o.passedIn.length === 1 && now - o.passedIn[0].at >= threeDays) {
-      const pool = unlocked.filter((d) => d.concepts.includes(o.concept) && d.scenario.id !== o.passedIn[0].scenarioId);
+      const pool = unlocked.filter((d) => d.concepts.includes(o.concept) && d.scenarioId !== o.passedIn[0].scenarioId);
       if (pool.length) {
         const drill = pick(pool);
-        return { drill, seed: dailySeed(day, drill.id), reason: `You demonstrated ${o.title.toLowerCase()} once, in "${o.passedIn[0].title}". A revisit checks that it holds in a new case.` };
+        return { drill, seed: dailySeed(day, drill.slug), reason: `You demonstrated ${o.title.toLowerCase()} once, in "${o.passedIn[0].title}". A revisit checks that it holds in a new case.` };
       }
     }
   }
-  const fresh = unlocked.filter((d) => p.drills[d.id]?.status !== "completed");
+  const fresh = unlocked.filter((d) => p.drills[d.slug]?.status !== "completed");
   const drill = pick(fresh.length ? fresh : unlocked);
   return {
     drill,
-    seed: dailySeed(day, drill.id),
+    seed: dailySeed(day, drill.slug),
     reason: fresh.length ? "Rotating through drills you have unlocked and not yet completed." : "You have completed every unlocked drill; today's variation uses new conditions.",
   };
 }

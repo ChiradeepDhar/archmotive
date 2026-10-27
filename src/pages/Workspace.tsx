@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { RunnerUnavailableError } from "@/engine/client";
+import { ExerciseLogicError, RunnerUnavailableError } from "@/engine/client";
 import { HANDLER_FILES } from "@/engine/contract";
 import type { GradeResult } from "@/engine/grade";
+import type { VisualMetric } from "@/engine/judge";
 import type { ProjectFiles, RunTrace } from "@/engine/types";
-import { CHAPTERS, chapterByNumber, missionById, missionId, type Mission } from "@/content";
+import { missionId, type Catalog, type CatalogEntry, type Mission } from "@/content";
+import { ContentUnavailableError, loadMission } from "@/content/registry";
 import { useApp } from "@/app/AppContext";
+import { useContent } from "@/app/ContentContext";
+import { CatalogGate } from "@/ui/ContentState";
 import {
   applyRobust,
   applyRun,
@@ -16,7 +20,7 @@ import {
   observeConcepts,
   type Celebration,
 } from "@/app/progress";
-import { runMission } from "@/app/run";
+import { regradeRun, runMission } from "@/app/run";
 import { db, uid, workspaceKey, type CheckpointRec, type RunRec, type WorkspaceRec } from "@/app/store";
 import { Badge, Button, Kbd, cx } from "@/ui/kit";
 import { StorageNotice, ThemeToggle } from "@/ui/Layout";
@@ -31,20 +35,83 @@ import { Compare } from "@/workspace/Compare";
 const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
 
 export default function Workspace() {
-  const { missionId: id = "" } = useParams();
-  const mission = missionById(id);
-  if (!mission) return <NotFound />;
-  return <WorkspaceInner key={id} mission={mission} />;
+  return (
+    <CatalogGate>
+      <WorkspaceLoader />
+    </CatalogGate>
+  );
 }
 
-function Locked({ mission }: { mission: Mission }) {
+/** Resolves the exercise from the catalog, checks it is unlocked, then loads it (cached after the first time). */
+function WorkspaceLoader() {
+  const { missionId: id = "" } = useParams();
+  const { entry, source } = useContent();
+  const { progress, ready } = useApp();
+  const e = entry(id);
+  const unlocked = !!e && (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : isDrillUnlocked(progress, e));
+  const [loaded, setLoaded] = useState<{ key: string; mission?: Mission; error?: ContentUnavailableError } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const key = e ? `${e.id}@${e.revision}` : "";
+
+  useEffect(() => {
+    if (!e || !source || !ready || !unlocked) return;
+    let live = true;
+    loadMission(source, e).then(
+      (mission) => live && setLoaded({ key, mission }),
+      (err) => live && setLoaded({ key, error: err instanceof ContentUnavailableError ? err : new ContentUnavailableError(String(err), "broken") }),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, source, ready, unlocked, attempt]);
+
+  if (!e) return <NotFound />;
+  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
+  if (!unlocked) return <Locked entry={e} />;
+  if (loaded?.key === key && loaded.error) return <ExerciseProblem entry={e} error={loaded.error} retry={() => setAttempt((a) => a + 1)} />;
+  if (loaded?.key !== key || !loaded.mission) return <div role="status" className="p-8 text-sm text-muted">Opening {e.title}…</div>;
+  return <WorkspaceInner key={key} mission={loaded.mission} />;
+}
+
+function ExerciseProblem({ entry, error, retry }: { entry: CatalogEntry; error: ContentUnavailableError; retry: () => void }) {
+  return (
+    <div className="mx-auto max-w-xl p-10 text-sm">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{entry.kind === "chapter" ? `Chapter ${entry.number}` : "Drill"}</p>
+      <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
+      <p className="mt-3">{entry.summary}</p>
+      <div role="alert" className="mt-5 rounded-md border border-line bg-panel p-4">
+        <p>{error.message}</p>
+        {error.reason === "locked" ? (
+          <Link to="/premium" className="mt-3 inline-block text-accent underline">
+            See what Premium includes
+          </Link>
+        ) : error.reason === "update" ? (
+          <Button size="sm" variant="primary" className="mt-3" onClick={() => location.reload()}>
+            Reload to update
+          </Button>
+        ) : error.reason !== "missing" ? (
+          <Button size="sm" className="mt-3" onClick={retry}>
+            Try again
+          </Button>
+        ) : null}
+      </div>
+      <Link to="/practice" className="mt-5 inline-block text-accent underline">
+        Back to the practice library
+      </Link>
+    </div>
+  );
+}
+
+function Locked({ entry }: { entry: CatalogEntry }) {
   const { gated, openSignIn } = useApp();
-  const needs = mission.kind === "chapter" ? chapterByNumber(mission.number - 1) : chapterByNumber(mission.prerequisite);
+  const content = useContent();
+  const needs = content.entry(`ch${entry.kind === "chapter" ? entry.number! - 1 : entry.prerequisite}`);
   return (
     <div className="mx-auto max-w-xl p-10">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{mission.kind === "chapter" ? `Chapter ${mission.number}` : "Daily drill"}</p>
-      <h1 className="mt-1 text-2xl font-semibold">{mission.title}</h1>
-      <p className="mt-3 text-sm">{mission.kind === "chapter" ? mission.preview : mission.incident}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{entry.kind === "chapter" ? `Chapter ${entry.number}` : "Daily drill"}</p>
+      <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
+      <p className="mt-3 text-sm">{entry.summary}</p>
       <p className="mt-4 text-sm text-muted">
         Opens after you complete chapter {needs?.number}: {needs?.title}. This keeps each situation building on code you have already written.
       </p>
@@ -66,16 +133,18 @@ function Locked({ mission }: { mission: Mission }) {
 interface Shown {
   trace: RunTrace;
   result: GradeResult;
+  metrics?: VisualMetric[] | null;
   fromHistory?: number;
 }
 
 function WorkspaceInner({ mission }: { mission: Mission }) {
-  const { owner, progress, setProgress, prefs, announce, ready, requireSignIn } = useApp();
+  const { owner, setProgress, prefs, announce, ready, requireSignIn } = useApp();
+  const content = useContent();
+  const catalog = content.catalog as Catalog;
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const mId = missionId(mission);
   const isChapter = mission.kind === "chapter";
-  const unlocked = isChapter ? isChapterUnlocked(progress, mission.number) : isDrillUnlocked(progress, mission);
   const wsKey = isChapter ? workspaceKey(owner, "project") : workspaceKey(owner, "drill", mission.id);
   const dark = document.documentElement.dataset.theme === "dark";
 
@@ -112,7 +181,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
 
   // Load or create the workspace. Chapters add their new files only when absent.
   useEffect(() => {
-    if (!ready || !unlocked) return;
+    if (!ready) return;
     let live = true;
     (async () => {
       const now = Date.now();
@@ -156,8 +225,8 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       setWs(w);
       const latest = rs.find((r) => r.trace);
       if (latest?.trace && latest.scenarioVersion === mission.scenario.version) {
-        const { grade } = await import("@/engine/grade");
-        setShown({ trace: latest.trace, result: grade(mission.scenario, latest.trace), fromHistory: latest.createdAt });
+        const o = await regradeRun(mission, latest.trace).catch(() => null);
+        if (live && o) setShown({ trace: o.trace, result: o.result, metrics: o.metrics, fromHistory: latest.createdAt });
       }
       refreshLists();
     })();
@@ -165,7 +234,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, unlocked, wsKey]);
+  }, [ready, wsKey]);
 
   // Debounced draft save. The in-memory draft is the source of truth until the write succeeds.
   useEffect(() => {
@@ -230,23 +299,29 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       };
       await db.putRun(rec);
       const p = await db.getProgress(owner);
-      const applied = applyRun(p, mission, prev, o.result, rec.createdAt, prefs.timeZone);
+      const applied = applyRun(p, mission, prev, o.result, rec.createdAt, prefs.timeZone, catalog);
       await setProgress(applied.progress);
       if (!sessionFirst.current) sessionFirst.current = new Map(o.result.checks.map((c) => [c.title, c.status]));
-      setShown({ trace: o.trace, result: o.result });
+      setShown({ trace: o.trace, result: o.result, metrics: o.metrics });
       setCelebrations(applied.celebrations);
       if (o.result.verdict === "error") setResultTab("checks");
       const fix = applied.celebrations.find((c) => c.kind === "fix");
       announce(`${o.result.headline}${fix && fix.kind === "fix" ? ` Fixed: ${fix.checks.join(", ")}.` : ""}`);
       refreshLists();
     } catch (e) {
-      setRunnerError(e instanceof RunnerUnavailableError ? e.message : `The runner failed unexpectedly: ${String(e)}. Your draft is safe.`);
+      setRunnerError(
+        e instanceof RunnerUnavailableError
+          ? e.message
+          : e instanceof ExerciseLogicError
+            ? `${e.message} This is a problem with the exercise, not your code. Your draft is safe.`
+            : `The runner failed unexpectedly: ${String(e)}. Your draft is safe.`,
+      );
       announce("The run could not complete. Your draft is safe.");
     } finally {
       setRunning(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mission, running, wsKey, mId, owner, prefs.timeZone, requireSignIn]);
+  }, [mission, running, wsKey, mId, owner, prefs.timeZone, requireSignIn, catalog]);
 
   const doStress = async () => {
     const w = wsRef.current;
@@ -261,14 +336,14 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       const failedSeeds = outs.filter((o) => o.result.verdict !== "passed").map((o) => o.trace.seed);
       setStress({ passed: outs.length - failedSeeds.length, total: outs.length, failedSeeds });
       const worst = outs.find((o) => o.result.verdict !== "passed");
-      if (worst) setShown({ trace: worst.trace, result: worst.result });
+      if (worst) setShown({ trace: worst.trace, result: worst.result, metrics: worst.metrics });
       if (!failedSeeds.length && isChapter) {
         const r = applyRobust(await db.getProgress(owner), mission, Date.now());
         if (r.awarded) await setProgress(r.progress);
       }
       announce(`Passed ${outs.length - failedSeeds.length} of ${outs.length} variations.`);
     } catch (e) {
-      setRunnerError(e instanceof RunnerUnavailableError ? e.message : String(e));
+      setRunnerError(e instanceof RunnerUnavailableError || e instanceof ExerciseLogicError ? e.message : String(e));
     } finally {
       setRunning(false);
     }
@@ -346,15 +421,12 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const completed = celebrations.find((c) => c.kind === "completed");
   const fixes = celebrations.find((c) => c.kind === "fix");
   const milestones = celebrations.filter((c) => c.kind === "milestone");
-  const nextChapter = isChapter ? chapterByNumber(mission.number + 1) : undefined;
-  const observations = useMemo(() => observeConcepts(allRuns), [allRuns]);
-
-  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
-  if (!unlocked) return <Locked mission={mission} />;
+  const nextChapter = isChapter ? content.entry(`ch${mission.number + 1}`) : undefined;
+  const observations = useMemo(() => observeConcepts(allRuns, catalog), [allRuns, catalog]);
 
   const files = ws ? Object.keys(ws.files).sort() : [];
   const active = ws?.activeFile && ws.files[ws.activeFile] !== undefined ? ws.activeFile : files[0];
-  const title = isChapter ? `Chapter ${mission.number} of ${CHAPTERS.length}` : "Daily drill";
+  const title = isChapter ? `Chapter ${mission.number} of ${content.chapters.length}` : "Daily drill";
   const saveText = { saved: "Saved on this device", unsaved: "Unsaved changes", saving: "Saving…", error: "Not saved — storage failed. Your draft is kept in this tab." }[saveState];
 
   return (
@@ -426,11 +498,15 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
               onRestore={restore}
               onCompare={(cp) => requireSignIn("compare") && setCompare({ before: { label: cp.label, files: cp.files }, after: { label: "Current draft", files: ws!.files } })}
               onOpenRun={async (r) => {
-                const { grade } = await import("@/engine/grade");
                 if (r.scenarioVersion !== mission.scenario.version) return announce("That run used an older scenario version and cannot be regraded.");
                 if (!r.trace) return announce("This run happened on another device; its full details stay there. The summary is in your history.");
-                setShown({ trace: r.trace, result: grade(mission.scenario, r.trace), fromHistory: r.createdAt });
-                setCompare(null);
+                try {
+                  const o = await regradeRun(mission, r.trace);
+                  setShown({ trace: o.trace, result: o.result, metrics: o.metrics, fromHistory: r.createdAt });
+                  setCompare(null);
+                } catch (e) {
+                  announce(e instanceof Error ? e.message : "That run could not be re-graded.");
+                }
               }}
             />
           </aside>
@@ -583,7 +659,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                             Stop here for today
                           </Button>
                         </div>
-                        {nextChapter && <p className="mt-2 text-xs text-muted">Coming up: {nextChapter.preview}</p>}
+                        {nextChapter && <p className="mt-2 text-xs text-muted">Coming up: {nextChapter.summary}</p>}
                       </div>
                     )}
                     {milestones.map((m) => (

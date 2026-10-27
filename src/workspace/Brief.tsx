@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { HANDLER_FILES } from "@/engine/contract";
-import { CONCEPTS, CTX_API, RUNTIME_RULES, type Mission } from "@/content";
+import { CTX_API, RUNTIME_RULES, type Mission } from "@/content";
+import { useContent } from "@/app/ContentContext";
 import type { CheckpointRec, RunRec } from "@/app/store";
 import { Badge, Button, Tabs } from "@/ui/kit";
 
@@ -34,6 +35,7 @@ export function Brief({
   onOpenRun: (r: RunRec) => void;
 }) {
   const [revealed, setRevealed] = useState(0);
+  const { conceptTitle } = useContent();
   const handlers = mission.scenario.requiredHandlers;
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -70,7 +72,7 @@ export function Brief({
             <div className="flex flex-wrap gap-1">
               {mission.concepts.map((c) => (
                 <Badge key={c} tone="accent">
-                  {CONCEPTS[c].title}
+                  {conceptTitle(c)}
                 </Badge>
               ))}
               <Badge>about {mission.minutes} min</Badge>

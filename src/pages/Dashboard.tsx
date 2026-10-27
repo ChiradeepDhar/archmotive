@@ -1,13 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CHAPTERS, CONCEPTS, missionById, TRACK } from "@/content";
+import type { Catalog } from "@/content";
 import { useApp } from "@/app/AppContext";
+import { useContent } from "@/app/ContentContext";
+import { CatalogGate } from "@/ui/ContentState";
 import { MILESTONES, XP_RULES, currentChapter, dailyRecommendation, dateKey, isChapterUnlocked, observeConcepts, weekKeys } from "@/app/progress";
 import { db, type RunRec } from "@/app/store";
 import { Badge, Button, Panel, StatusIcon, cx } from "@/ui/kit";
 
 export function Dashboard() {
+  return (
+    <CatalogGate>
+      <DashboardInner />
+    </CatalogGate>
+  );
+}
+
+function DashboardInner() {
   const { owner, progress, prefs, ready, gated, account, openSignIn } = useApp();
+  const content = useContent();
+  const catalog = content.catalog as Catalog;
+  const chapters = content.chapters;
+  const track = catalog.tracks[0];
   const [runs, setRuns] = useState<RunRec[] | null>(null);
   const [params] = useSearchParams();
   useEffect(() => {
@@ -17,13 +31,13 @@ export function Dashboard() {
   const now = Date.now();
   const today = dateKey(now, prefs.timeZone);
   const week = weekKeys(today);
-  const current = currentChapter(progress);
-  const rec = useMemo(() => (runs ? dailyRecommendation(progress, runs, now, prefs.timeZone) : null), [runs, progress, now, prefs.timeZone]);
-  const obs = useMemo(() => observeConcepts(runs ?? []), [runs]);
+  const current = currentChapter(progress, catalog);
+  const rec = useMemo(() => (runs ? dailyRecommendation(progress, runs, now, prefs.timeZone, catalog) : null), [runs, progress, now, prefs.timeZone, catalog]);
+  const obs = useMemo(() => observeConcepts(runs ?? [], catalog), [runs, catalog]);
   const observed = obs.filter((o) => o.lastResult);
   const practisedThisWeek = week.filter((d) => progress.practiceDays.includes(d)).length;
   const lastRun = runs?.[0];
-  const lastMission = lastRun ? missionById(lastRun.missionId) : undefined;
+  const lastMission = lastRun ? content.entry(lastRun.missionId) : undefined;
 
   if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
 
@@ -48,7 +62,7 @@ export function Dashboard() {
       )}
       <div className="flex flex-wrap items-end gap-4">
         <div>
-          <p className="text-xs text-muted">{TRACK.title}</p>
+          <p className="text-xs text-muted">{track?.title}</p>
           <h1 className="text-2xl font-semibold tracking-tight">Your project</h1>
         </div>
         {prefs.showXp && (
@@ -72,11 +86,11 @@ export function Dashboard() {
         <Panel className="p-5 lg:col-span-2">
           {current ? (
             <>
-              <div className="text-xs text-muted">{progress.chapters[current.number] ? "Continue" : "Start"} · chapter {current.number} of {CHAPTERS.length}</div>
+              <div className="text-xs text-muted">{progress.chapters[current.number!] ? "Continue" : "Start"} · chapter {current.number} of {chapters.length}</div>
               <h2 className="mt-1 text-lg font-semibold">{current.title}</h2>
-              <p className="mt-1 text-sm text-muted">{current.preview}</p>
+              <p className="mt-1 text-sm text-muted">{current.summary}</p>
               <Link to={`/m/${current.id}`} className="mt-4 inline-flex h-9 items-center rounded-md bg-accent px-4 text-sm font-semibold text-accent-ink">
-                {progress.chapters[current.number] ? "Resume chapter" : "Open chapter"}
+                {progress.chapters[current.number!] ? "Resume chapter" : "Open chapter"}
               </Link>
               {lastRun && lastMission && (
                 <p className="mt-3 text-xs text-muted">
@@ -87,7 +101,7 @@ export function Dashboard() {
           ) : (
             <>
               <h2 className="text-lg font-semibold">Track complete</h2>
-              <p className="mt-1 text-sm text-muted">All six chapters pass. Daily drills keep the concepts sharp in new situations.</p>
+              <p className="mt-1 text-sm text-muted">Every chapter passes. Daily drills keep the concepts sharp in new situations.</p>
             </>
           )}
         </Panel>
@@ -98,13 +112,13 @@ export function Dashboard() {
             <>
               <h2 className="mt-1 font-semibold">{rec.drill.title}</h2>
               <p className="mt-1 text-xs text-muted">
-                About {rec.drill.minutes} minutes · {rec.drill.concepts.map((c) => CONCEPTS[c].title).join(", ")}
+                About {rec.drill.minutes} minutes · {rec.drill.concepts.map(content.conceptTitle).join(", ")}
               </p>
               <p className="mt-2 text-xs">
                 <span className="font-medium">Why this one: </span>
                 {rec.reason}
               </p>
-              <Link to={`/m/drill:${rec.drill.id}?seed=${rec.seed}`} className="mt-3 inline-flex h-8 items-center rounded-md border border-line px-3 text-sm hover:bg-panel-2">
+              <Link to={`/m/${rec.drill.id}?seed=${rec.seed}`} className="mt-3 inline-flex h-8 items-center rounded-md border border-line px-3 text-sm hover:bg-panel-2">
                 Open today's drill
               </Link>
             </>
@@ -117,9 +131,9 @@ export function Dashboard() {
       <Panel className="p-5">
         <h2 className="text-sm font-semibold">The track</h2>
         <ol className="mt-3 grid gap-2 md:grid-cols-3 lg:grid-cols-6">
-          {CHAPTERS.map((c) => {
-            const st = progress.chapters[c.number]?.status;
-            const open = isChapterUnlocked(progress, c.number);
+          {chapters.map((c) => {
+            const st = progress.chapters[c.number!]?.status;
+            const open = isChapterUnlocked(progress, c.number!);
             return (
               <li key={c.id}>
                 <Link
@@ -132,7 +146,7 @@ export function Dashboard() {
                     {!open && <span className="ml-auto">locked</span>}
                   </div>
                   <div className="mt-1 font-medium text-ink">{c.title}</div>
-                  {progress.chapters[c.number]?.anticipated && <div className="mt-1 text-accent">Handled before it was explained</div>}
+                  {progress.chapters[c.number!]?.anticipated && <div className="mt-1 text-accent">Handled before it was explained</div>}
                 </Link>
               </li>
             );

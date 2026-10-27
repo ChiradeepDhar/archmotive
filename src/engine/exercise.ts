@@ -38,3 +38,17 @@ export function runExercise(
     judge.dispose();
   }
 }
+
+/** Re-grades a saved trace: the scenario is rebuilt in the judge from the trace's own seed. */
+export function regradeExercise(qjs: QuickJSWASMModule, code: ExerciseCode, trace: RunTrace): ExerciseOutcome {
+  const judge = Judge.open(qjs, code);
+  try {
+    const meta = judge.meta();
+    const built = judge.build(trace.seed);
+    const result = gradeWith(meta, trace, () => judge.evaluate(trace, built));
+    const current = trace.status === "completed" && trace.scenarioVersion === meta.version;
+    return { built, trace, result, metrics: current ? judge.metrics(trace, built) : null };
+  } finally {
+    judge.dispose();
+  }
+}

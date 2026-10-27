@@ -20,9 +20,13 @@ export class ExerciseLogicError extends Error {
 export interface ScenarioRunner {
   run(files: ProjectFiles, builts: BuiltScenario[]): Promise<RunTrace[]>;
   runExercise(files: ProjectFiles, code: ExerciseCode, seeds: number[]): Promise<ExerciseOutcome[]>;
+  regrade(code: ExerciseCode, trace: RunTrace): Promise<ExerciseOutcome>;
 }
 
-type Payload = { type: "run"; files: ProjectFiles; builts: BuiltScenario[] } | { type: "run-exercise"; files: ProjectFiles; code: ExerciseCode; seeds: number[] };
+type Payload =
+  | { type: "run"; files: ProjectFiles; builts: BuiltScenario[] }
+  | { type: "run-exercise"; files: ProjectFiles; code: ExerciseCode; seeds: number[] }
+  | { type: "regrade"; code: ExerciseCode; trace: RunTrace };
 
 /**
  * Runs scenarios in a dedicated Worker. A watchdog terminates a Worker that stops
@@ -41,6 +45,10 @@ export class WorkerRunner implements ScenarioRunner {
 
   runExercise(files: ProjectFiles, code: ExerciseCode, seeds: number[]): Promise<ExerciseOutcome[]> {
     return this.enqueue({ type: "run-exercise", files, code, seeds }, seeds.length, (r) => (r.type === "exercise-result" ? r.outcomes : undefined));
+  }
+
+  regrade(code: ExerciseCode, trace: RunTrace): Promise<ExerciseOutcome> {
+    return this.enqueue({ type: "regrade", code, trace }, 1, (r) => (r.type === "exercise-result" ? r.outcomes[0] : undefined));
   }
 
   private enqueue<T>(payload: Payload, n: number, pick: (r: WorkerResponse) => T | undefined): Promise<T> {

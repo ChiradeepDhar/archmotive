@@ -5,6 +5,7 @@ import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { AppProvider } from "./app/AppContext";
+import { ContentProvider } from "./app/ContentContext";
 import { AppLayout } from "./ui/Layout";
 import { Landing } from "./pages/Landing";
 import { NotFound, RouteError } from "./pages/NotFound";
@@ -47,9 +48,11 @@ const router = createBrowserRouter([
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppProvider>
-      <GateBoundary>
-        <RouterProvider router={router} />
-      </GateBoundary>
+      <ContentProvider>
+        <GateBoundary>
+          <RouterProvider router={router} />
+        </GateBoundary>
+      </ContentProvider>
     </AppProvider>
   </StrictMode>,
 );
