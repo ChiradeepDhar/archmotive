@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CheckOutcome, GradeResult } from "@/engine/grade";
+import type { VisualMetric } from "@/engine/judge";
 import { compact } from "@/engine/scenario";
-import type { Effect, RunTrace, StepRecord } from "@/engine/types";
+import type { BuiltScenario, Effect, RunTrace, StepRecord } from "@/engine/types";
 import { useContent } from "@/app/ContentContext";
-import { Badge, Json, StatusIcon, Tabs, cx, type Tone } from "@/ui/kit";
+import { Badge, Button, Json, StatusIcon, Tabs, cx, type Tone } from "@/ui/kit";
+import { SystemReplay } from "./replay/SystemReplay";
 
-export type ResultTab = "checks" | "timeline" | "state" | "logs";
+export type ResultTab = "system" | "checks" | "timeline" | "state" | "logs";
 
 const clock = (ms: number, start: number) => {
   const s = Math.max(0, Math.round((ms - start) / 1000));
@@ -146,7 +148,7 @@ function StepRow({ rec, start, highlighted, onSelect }: { rec: StepRecord; start
   );
 }
 
-function CheckCard({ c, onEvidence }: { c: CheckOutcome; onEvidence: (seq: number) => void }) {
+function CheckCard({ c, onEvidence, onReplay }: { c: CheckOutcome; onEvidence: (seq: number) => void; onReplay: (seq: number) => void }) {
   const { conceptTitle } = useContent();
   const [open, setOpen] = useState(c.status === "failed");
   useEffect(() => setOpen(c.status === "failed"), [c.status]);
@@ -184,6 +186,11 @@ function CheckCard({ c, onEvidence }: { c: CheckOutcome; onEvidence: (seq: numbe
                       </button>
                     ))}
                     <span>{e.detail}</span>
+                    {e.seqs.length > 0 && (
+                      <button onClick={() => onReplay(e.seqs[0])} className="text-[11px] text-accent underline" aria-label={`Replay step ${e.seqs[0]} in the system view`}>
+                        ▶ replay
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -241,6 +248,9 @@ export function Results({
   onTab,
   coverage,
   limitations,
+  built,
+  metrics,
+  onOpenFile,
 }: {
   trace: RunTrace;
   result: GradeResult;
@@ -248,8 +258,16 @@ export function Results({
   onTab: (t: ResultTab) => void;
   coverage: string[];
   limitations: string[];
+  built?: BuiltScenario | null;
+  metrics?: VisualMetric[] | null;
+  onOpenFile?: (path: string) => void;
 }) {
   const [focusSeq, setFocusSeq] = useState<number | null>(null);
+  const [replayAt, setReplayAt] = useState<number | undefined>();
+  const replayStep = (seq: number) => {
+    setReplayAt(Math.max(0, trace.steps.findIndex((r) => r.seq === seq)));
+    onTab("system");
+  };
   const start = trace.steps[0]?.at ?? 0;
   const logs = useMemo(() => trace.steps.flatMap((r) => r.logs.map((l) => ({ ...l, seq: r.seq }))), [trace]);
   const failedFirst = useMemo(() => [...result.checks].sort((a, b) => Number(a.status === "passed") - Number(b.status === "passed")), [result]);
@@ -262,6 +280,7 @@ export function Results({
           value={tab}
           onChange={onTab}
           tabs={[
+            { id: "system", label: "System replay" },
             { id: "checks", label: `Checks ${result.passed}/${result.total}` },
             { id: "timeline", label: `Timeline (${trace.steps.length})` },
             { id: "state", label: "State" },
@@ -274,8 +293,28 @@ export function Results({
       </div>
       <div className="min-h-0 flex-1 overflow-auto" role="tabpanel">
         <RunStatusPanel trace={trace} result={result} />
+        {tab === "system" && (
+          <SystemReplay
+            key={`${trace.seed}:${trace.steps.length}:${result.passed}`}
+            trace={trace}
+            result={result}
+            metrics={metrics}
+            built={built}
+            initialIndex={replayAt}
+            onOpenFile={onOpenFile}
+            onShowStep={(seq) => (setFocusSeq(seq), onTab("timeline"))}
+          />
+        )}
         {tab === "checks" && (
           <>
+            {result.verdict === "failed" && trace.steps.length > 0 && (
+              <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-xs">
+                <span className="text-muted">See it happen:</span>
+                <Button size="sm" variant="primary" onClick={() => (setReplayAt(undefined), onTab("system"))}>
+                  ▶ Replay where it broke
+                </Button>
+              </div>
+            )}
             <ul>
               {failedFirst.map((c) => (
                 <CheckCard
@@ -285,6 +324,7 @@ export function Results({
                     setFocusSeq(s);
                     onTab("timeline");
                   }}
+                  onReplay={replayStep}
                 />
               ))}
             </ul>

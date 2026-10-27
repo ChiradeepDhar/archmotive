@@ -4,7 +4,7 @@ import { ExerciseLogicError, RunnerUnavailableError } from "@/engine/client";
 import { HANDLER_FILES } from "@/engine/contract";
 import type { GradeResult } from "@/engine/grade";
 import type { VisualMetric } from "@/engine/judge";
-import type { ProjectFiles, RunTrace } from "@/engine/types";
+import type { BuiltScenario, ProjectFiles, RunTrace } from "@/engine/types";
 import { missionId, type Catalog, type CatalogEntry, type Mission } from "@/content";
 import { ContentUnavailableError, loadMission } from "@/content/registry";
 import { useApp } from "@/app/AppContext";
@@ -134,6 +134,7 @@ interface Shown {
   trace: RunTrace;
   result: GradeResult;
   metrics?: VisualMetric[] | null;
+  built?: BuiltScenario;
   fromHistory?: number;
 }
 
@@ -226,7 +227,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       const latest = rs.find((r) => r.trace);
       if (latest?.trace && latest.scenarioVersion === mission.scenario.version) {
         const o = await regradeRun(mission, latest.trace).catch(() => null);
-        if (live && o) setShown({ trace: o.trace, result: o.result, metrics: o.metrics, fromHistory: latest.createdAt });
+        if (live && o) setShown({ trace: o.trace, result: o.result, metrics: o.metrics, built: o.built, fromHistory: latest.createdAt });
       }
       refreshLists();
     })();
@@ -302,7 +303,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       const applied = applyRun(p, mission, prev, o.result, rec.createdAt, prefs.timeZone, catalog);
       await setProgress(applied.progress);
       if (!sessionFirst.current) sessionFirst.current = new Map(o.result.checks.map((c) => [c.title, c.status]));
-      setShown({ trace: o.trace, result: o.result, metrics: o.metrics });
+      setShown({ trace: o.trace, result: o.result, metrics: o.metrics, built: o.built });
       setCelebrations(applied.celebrations);
       if (o.result.verdict === "error") setResultTab("checks");
       const fix = applied.celebrations.find((c) => c.kind === "fix");
@@ -336,7 +337,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       const failedSeeds = outs.filter((o) => o.result.verdict !== "passed").map((o) => o.trace.seed);
       setStress({ passed: outs.length - failedSeeds.length, total: outs.length, failedSeeds });
       const worst = outs.find((o) => o.result.verdict !== "passed");
-      if (worst) setShown({ trace: worst.trace, result: worst.result, metrics: worst.metrics });
+      if (worst) setShown({ trace: worst.trace, result: worst.result, metrics: worst.metrics, built: worst.built });
       if (!failedSeeds.length && isChapter) {
         const r = applyRobust(await db.getProgress(owner), mission, Date.now());
         if (r.awarded) await setProgress(r.progress);
@@ -502,7 +503,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                 if (!r.trace) return announce("This run happened on another device; its full details stay there. The summary is in your history.");
                 try {
                   const o = await regradeRun(mission, r.trace);
-                  setShown({ trace: o.trace, result: o.result, metrics: o.metrics, fromHistory: r.createdAt });
+                  setShown({ trace: o.trace, result: o.result, metrics: o.metrics, built: o.built, fromHistory: r.createdAt });
                   setCompare(null);
                 } catch (e) {
                   announce(e instanceof Error ? e.message : "That run could not be re-graded.");
@@ -676,7 +677,17 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                         Showing your run from {new Date(shown.fromHistory).toLocaleString()}. Run again to see the current draft.
                       </div>
                     )}
-                    <Results trace={shown.trace} result={shown.result} tab={resultTab} onTab={setResultTab} coverage={mission.scenario.covers} limitations={mission.scenario.limitations} />
+                    <Results
+                      trace={shown.trace}
+                      result={shown.result}
+                      tab={resultTab}
+                      onTab={setResultTab}
+                      coverage={mission.scenario.covers}
+                      limitations={mission.scenario.limitations}
+                      built={shown.built}
+                      metrics={shown.metrics}
+                      onOpenFile={(f) => ws && f in ws.files && update({ activeFile: f })}
+                    />
                   </div>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted">

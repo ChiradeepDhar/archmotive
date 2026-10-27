@@ -18,6 +18,8 @@ export interface ExerciseRecord {
 export interface ContentSource {
   /** Separates cache entries of different sources (the registry, a local file in development). */
   readonly name: string;
+  /** False for sources whose exercises can change without a new revision (a local development build). */
+  readonly cacheable?: boolean;
   catalog(): Promise<Catalog>;
   /** null when the exercise revision does not exist or the caller may not read it (premium). */
   exercise(id: string, revision: number): Promise<ExerciseRecord | null>;
@@ -145,11 +147,12 @@ export interface RegistryFile {
 }
 
 /** Content from a registry file: development builds (VITE_CONTENT_SOURCE=local) and tests. */
-export function fileContent(load: () => Promise<RegistryFile>, name = "local"): ContentSource {
+export function fileContent(load: () => Promise<RegistryFile>, name = "local", cacheable = true): ContentSource {
   let file: Promise<RegistryFile> | null = null;
   const get = () => (file ??= load());
   return {
     name,
+    cacheable,
     async catalog() {
       const f = await get();
       return {
@@ -177,7 +180,7 @@ const localContent = () =>
     const r = await fetch("/__content/registry.json");
     if (!r.ok) throw new Error("No local registry. Run `npm test` in aftermerge-content first.");
     return r.json() as Promise<RegistryFile>;
-  });
+  }, "local", false);
 
 let override: ContentSource | null | undefined;
 let configured: ContentSource | null | undefined;
@@ -223,7 +226,7 @@ async function loadModule(src: ContentSource, hash: string): Promise<string> {
 export async function loadMission(src: ContentSource, entry: CatalogEntry): Promise<Mission> {
   const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
   try {
-    let rec = await db.getContent<ExerciseRecord>(key);
+    let rec = src.cacheable === false ? undefined : await db.getContent<ExerciseRecord>(key);
     if (!rec) {
       const fetched = await src.exercise(entry.id, entry.revision);
       if (!fetched)
@@ -231,7 +234,7 @@ export async function loadMission(src: ContentSource, entry: CatalogEntry): Prom
           ? new ContentUnavailableError("This is a premium exercise.", "locked")
           : new ContentUnavailableError("This exercise is not available.", "missing");
       rec = fetched;
-      await db.putContent(key, rec);
+      if (src.cacheable !== false) await db.putContent(key, rec);
     }
     if (rec.body.code.judgeApi > JUDGE_API_VERSION)
       throw new ContentUnavailableError("This exercise needs a newer version of AfterMerge. Reload the page to update.", "update");

@@ -111,3 +111,11 @@ body {
     }
   }
 }
+
+/* Incident replay: the moving request and response packets are decoration; the diagram, the
+   highlights and the text say the same thing without them. */
+@media (prefers-reduced-motion: reduce) {
+  .am-replay-packets {
+    display: none;
+  }
+}
