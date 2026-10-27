@@ -26,6 +26,7 @@ import { Badge, Button, Kbd, cx } from "@/ui/kit";
 import { StorageNotice, ThemeToggle } from "@/ui/Layout";
 import { MigrationBanner, SyncBadge } from "@/ui/Account";
 import { Logo } from "@/ui/kit";
+import { useDarkTheme } from "@/ui/useDarkTheme";
 import { NotFound } from "./NotFound";
 import CodeEditor from "@/workspace/CodeEditor";
 import { Brief, type BriefTab } from "@/workspace/Brief";
@@ -77,7 +78,7 @@ function WorkspaceLoader() {
 
 function ExerciseProblem({ entry, error, retry }: { entry: CatalogEntry; error: ContentUnavailableError; retry: () => void }) {
   return (
-    <div className="mx-auto max-w-xl p-10 text-sm">
+    <div className="am-content-state text-sm">
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{entry.kind === "chapter" ? `Chapter ${entry.number}` : "Drill"}</p>
       <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
       <p className="mt-3">{entry.summary}</p>
@@ -109,7 +110,7 @@ function Locked({ entry }: { entry: CatalogEntry }) {
   const content = useContent();
   const needs = content.entry(`ch${entry.kind === "chapter" ? entry.number! - 1 : entry.prerequisite}`);
   return (
-    <div className="mx-auto max-w-xl p-10">
+    <div className="am-content-state">
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{entry.kind === "chapter" ? `Chapter ${entry.number}` : "Daily drill"}</p>
       <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
       <p className="mt-3 text-sm">{entry.summary}</p>
@@ -148,7 +149,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const mId = missionId(mission);
   const isChapter = mission.kind === "chapter";
   const wsKey = isChapter ? workspaceKey(owner, "project") : workspaceKey(owner, "drill", mission.id);
-  const dark = document.documentElement.dataset.theme === "dark";
+  const dark = useDarkTheme();
 
   const [ws, setWs] = useState<WorkspaceRec | null>(null);
   const wsRef = useRef<WorkspaceRec | null>(null);
@@ -432,8 +433,8 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const saveText = { saved: "Saved on this device", unsaved: "Unsaved changes", saving: "Saving…", error: "Not saved — storage failed. Your draft is kept in this tab." }[saveState];
 
   return (
-    <div className="flex h-screen min-w-0 flex-col overflow-x-hidden">
-      <header className="flex h-12 shrink-0 items-center gap-3 overflow-x-auto border-b border-line bg-panel px-3">
+    <div className="am-workspace flex h-screen min-w-0 flex-col overflow-x-hidden">
+      <header className="am-workspace-header flex shrink-0 items-center gap-3 overflow-x-auto border-b border-line bg-panel px-3">
         <Link to="/app" className="flex items-center gap-2" aria-label="Back to dashboard">
           <Logo />
         </Link>
@@ -487,7 +488,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {briefOpen && (
-          <aside className="max-h-[45vh] shrink-0 border-b border-line bg-panel lg:max-h-none lg:w-[360px] lg:border-b-0 lg:border-r" aria-label="Mission brief">
+          <aside className="am-workspace-brief max-h-[45vh] shrink-0 border-b border-line bg-panel lg:max-h-none lg:w-[360px] lg:border-b-0 lg:border-r" aria-label="Mission brief">
             <Brief
               mission={mission}
               tab={briefTab}
@@ -515,7 +516,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
           </aside>
         )}
 
-        <div ref={splitHost} className="flex min-h-[520px] min-w-0 flex-1 flex-col">
+        <div ref={splitHost} className="am-workspace-main flex min-h-[520px] min-w-0 flex-1 flex-col">
           <div style={{ height: `${split * 100}%` }} className="flex min-h-0 flex-col">
             <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-panel px-2 py-1" role="tablist" aria-label="Project files">
               <button className="mr-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel-2" onClick={() => setBriefOpen(!briefOpen)} aria-pressed={briefOpen} aria-label={briefOpen ? "Hide brief" : "Show brief"}>

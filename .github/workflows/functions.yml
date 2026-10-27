@@ -1,13 +1,13 @@
 name: Functions
 
-# Deploys the AI coach Edge Function to Supabase. Skips with a notice until the owner adds the
+# Deploys the AI coach and visitor collector to Supabase. Skips until the owner adds the
 # SUPABASE_ACCESS_TOKEN secret and the SUPABASE_PROJECT_REF variable. Deploying costs nothing; the
 # coach only calls the model once ANTHROPIC_API_KEY and AI_ENABLED=true are set as function secrets.
 
 on:
   push:
     branches: [main]
-    paths: ["supabase/functions/**", ".github/workflows/functions.yml"]
+    paths: ["supabase/functions/**", "supabase/config.toml", ".github/workflows/functions.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy the AI coach
+    name: Deploy Supabase functions
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - name: Skip when function deploys are not configured
         if: env.SUPABASE_ACCESS_TOKEN == '' || env.PROJECT_REF == ''
-        run: echo "::notice::Set the SUPABASE_ACCESS_TOKEN secret and the SUPABASE_PROJECT_REF variable to deploy the coach. See docs/AI_COACH.md."
+        run: echo "::notice::Set SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF to deploy functions. See docs/AI_COACH.md and docs/VISITOR_ANALYTICS.md."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.PROJECT_REF != ''
@@ -42,4 +42,6 @@ jobs:
 
       - name: Deploy
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.PROJECT_REF != ''
-        run: supabase functions deploy coach --project-ref "$PROJECT_REF"
+        run: |
+          supabase functions deploy coach --project-ref "$PROJECT_REF"
+          supabase functions deploy visits --project-ref "$PROJECT_REF"

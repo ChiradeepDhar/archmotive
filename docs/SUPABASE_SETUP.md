@@ -34,6 +34,10 @@ Run these the same way, in order, after `0001`:
 1. `supabase/migrations/0002_content_registry.sql`: the exercise catalog, revisions, kits, answer keys (server-only)
    and the `content_publisher` role.
 2. `supabase/migrations/0003_premium_ai.sql`: entitlements, the early-access list and the AI coach's spending caps.
+   Apply `0004_advisor_followups.sql` afterward for its security policy updates.
+   Visitor analytics and RBAC: apply migrations `0005` through `0008`, then follow
+   [VISITOR_ANALYTICS.md](VISITOR_ANALYTICS.md) and [RBAC.md](RBAC.md). Only the single `admin` role has
+   `analytics.read`; other signed-in users default to `learner` and see no analytics controls or page.
 3. Give the publisher a password. Generate a long random one in your password manager, then in the SQL editor run
    `alter role content_publisher with password '<the password>';`. Do not paste it anywhere else.
 4. **Project Settings → Database → Connection string → Session pooler**: copy the URI and change its user to

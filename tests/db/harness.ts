@@ -9,7 +9,13 @@ const SUPABASE_BASELINE = `
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (
+    id uuid primary key,
+    email text,
+    email_confirmed_at timestamptz,
+    raw_app_meta_data jsonb not null default '{}'::jsonb,
+    raw_user_meta_data jsonb not null default '{}'::jsonb
+  );
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
@@ -21,11 +27,11 @@ const SUPABASE_BASELINE = `
 
 export type Role = "anon" | "authenticated" | "content_publisher" | "service_role";
 
-export async function migratedDb(): Promise<PGlite> {
+export async function migratedDb(through?: string): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(SUPABASE_BASELINE);
   const dir = new URL("../../supabase/migrations/", import.meta.url);
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql") && (!through || n <= through)).sort()) {
     await db.exec(readFileSync(new URL(f, dir), "utf8"));
   }
   return db;

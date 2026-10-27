@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
 import { usePremium } from "@/app/premium";
 import { Badge, Button, Panel } from "@/ui/kit";
+import { PageHeader } from "@/ui/PageHeader";
 
 const FREE = [
   "Every chapter and daily drill in the track",
@@ -25,27 +26,20 @@ export function Premium() {
   const status = usePremium(signedIn ? account!.id : null);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
-      <div>
-        <Badge tone="accent">Early access</Badge>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Premium</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          AfterMerge stays free for practice. Premium adds a coach that has read your code and your run, and editorials once you have solved an
-          exercise. It is not on sale yet: we are opening it to early users first.
-        </p>
-      </div>
+    <div className="am-app-page am-premium-page">
+      <PageHeader eyebrow="PREMIUM · EARLY ACCESS" title={<>A second pair <em>of eyes.</em></>} description="Practice stays free. Premium adds a coach that understands your code and your run, plus editorials after you solve an exercise. It is not on sale yet." />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Panel className="p-5">
-          <h2 className="font-semibold">Free</h2>
+      <div className="am-plan-grid">
+        <Panel className="am-plan-card">
+          <span className="am-section-kicker">THE PRACTICE GROUND</span><h2>Free</h2><p className="am-plan-description">The full loop. Write, run, investigate and improve.</p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {FREE.map((f) => (
               <li key={f}>✓ {f}</li>
             ))}
           </ul>
         </Panel>
-        <Panel className="border-accent/50 p-5">
-          <h2 className="font-semibold">Premium</h2>
+        <Panel className="am-plan-card am-plan-featured">
+          <Badge tone="accent">Early access</Badge><h2>Premium</h2>
           <p className="text-xs text-muted">Everything in Free, plus:</p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {PREMIUM.map((f) => (
@@ -79,7 +73,7 @@ export function Premium() {
         </Panel>
       </div>
 
-      <Panel className="p-5 text-sm">
+      <Panel className="am-premium-explainer text-sm">
         <h2 className="font-semibold">How the coach works</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
           <li>It sees the exercise, your code and your latest run, and cites the timeline steps it is talking about.</li>

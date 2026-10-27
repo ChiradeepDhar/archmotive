@@ -50,6 +50,11 @@ Implemented and working:
 
 Not implemented yet (week 4 of the zero-cost plan): nightly backups, error reporting, and payments.
 
+Private visitor analytics are implemented behind activation settings: `/analytics` shows active browsers,
+unique visitors and page views only to the single application admin. Central RBAC uses `admin` and `learner`
+roles with a shared permission guard for navigation, routes and database access. Apply migrations through `0007`
+and deploy the collector before enabling collection; see [RBAC](docs/RBAC.md) and [Visitor analytics setup](docs/VISITOR_ANALYTICS.md).
+
 ## Develop
 
 ```bash

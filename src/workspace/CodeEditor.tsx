@@ -12,6 +12,14 @@ self.MonacoEnvironment = {
   },
 };
 loader.config({ monaco });
+monaco.editor.defineTheme("am-pearl", {
+  base: "vs", inherit: true, rules: [],
+  colors: { "editor.background": "#FFFCFF", "editor.foreground": "#29213D", "editorLineNumber.foreground": "#9C8AAE", "editorLineNumber.activeForeground": "#6950BD", "editor.lineHighlightBackground": "#F3EDF9", "editor.selectionBackground": "#DFD0FA", "editorCursor.foreground": "#6950BD", "editorIndentGuide.background1": "#E8DFF0" },
+});
+monaco.editor.defineTheme("am-ink", {
+  base: "vs-dark", inherit: true, rules: [],
+  colors: { "editor.background": "#171321", "editor.foreground": "#F2EAFA", "editorLineNumber.foreground": "#77678C", "editorLineNumber.activeForeground": "#C0A5FF", "editor.lineHighlightBackground": "#241D33", "editor.selectionBackground": "#4B386B", "editorCursor.foreground": "#C0A5FF", "editorIndentGuide.background1": "#352A45" },
+});
 monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
 
 const OPTIONS = {
@@ -77,7 +85,7 @@ export default function CodeEditor({
       path={uri(path)}
       language={lang(path)}
       value={value}
-      theme={dark ? "vs-dark" : "vs"}
+      theme={dark ? "am-ink" : "am-pearl"}
       onChange={(v) => onChange(v ?? "")}
       options={OPTIONS}
       loading={<div className="p-4 text-xs text-muted">Loading editor…</div>}
@@ -97,7 +105,7 @@ export function SourceDiff({ original, modified, path, dark }: { original: strin
       language={lang(path)}
       originalModelPath={`inmemory://before/${path}`}
       modifiedModelPath={`inmemory://after/${path}`}
-      theme={dark ? "vs-dark" : "vs"}
+      theme={dark ? "am-ink" : "am-pearl"}
       options={{ ...OPTIONS, readOnly: true, renderSideBySide: true, originalEditable: false }}
     />
   );

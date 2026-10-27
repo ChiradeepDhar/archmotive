@@ -7,3 +7,5 @@ coverage
 .netlify
 tsconfig.tsbuildinfo
 .wrangler
+.private/
+supabase/.temp/

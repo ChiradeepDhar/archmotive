@@ -6,6 +6,7 @@ import { useContent } from "@/app/ContentContext";
 import { isChapterUnlocked, isDrillUnlocked } from "@/app/progress";
 import { Badge, Button, StatusIcon, cx } from "@/ui/kit";
 import { CatalogGate } from "@/ui/ContentState";
+import { PageHeader, StatCard } from "@/ui/PageHeader";
 
 const PAGE = 50;
 const DIFFICULTY = ["", "Warm-up", "Standard", "Tricky"];
@@ -68,22 +69,24 @@ function PracticeInner() {
   const current = Math.min(page, pages - 1);
   const shown = rows.slice(current * PAGE, current * PAGE + PAGE);
   const solved = rows.filter(done).length;
-  const select = "h-8 rounded-md border border-line bg-panel px-2 text-sm";
+  const select = "am-field";
+  const available = rows.filter((e) => open(e) && !done(e)).length;
+  const matchingConcepts = new Set(rows.flatMap((e) => e.concepts)).size;
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-8">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Practice library</h1>
-          <p className="mt-1 text-sm text-muted">Short incidents with real code. Each drill unlocks after the chapter that teaches its concept.</p>
-        </div>
-        <p className="text-xs text-muted" aria-live="polite">
-          {solved} of {rows.length} completed
-        </p>
+    <div className="am-app-page am-practice-page">
+      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents. Working code. Each drill opens after the chapter that introduces its concept." />
+      <div className="am-stat-grid">
+        <StatCard label="Matching incidents" value={rows.length} detail="Chapters and drills in your selection" />
+        <StatCard label="Ready to practise" value={available} detail="Unlocked and waiting for your next fix" tone="apricot" />
+        <StatCard label="Completed" value={solved} detail="In your current selection" tone="ice" />
+        <StatCard label="Concepts to explore" value={matchingConcepts} detail="Engineering ideas behind the incidents" />
       </div>
 
-      <div className="mt-5 flex flex-wrap items-end gap-3 text-xs">
-        <label className="flex min-w-[220px] flex-1 flex-col gap-1">
+      <div className="am-filter-panel">
+        <div className="am-section-heading-row"><div><span className="am-section-kicker">FIND YOUR NEXT CHALLENGE</span><h2>Make practice your own</h2></div><Button size="sm" variant="ghost" disabled={params.size === 0} onClick={() => setParams(new URLSearchParams(), { replace: true })}>Reset filters ↺</Button></div>
+        <div className="am-filter-fields">
+        <label className="am-filter-search">
           Search
           <input type="search" className={cx(select, "w-full")} placeholder="Title, situation or concept" value={q} onChange={(e) => set("q", e.target.value)} />
         </label>
@@ -134,10 +137,13 @@ function PracticeInner() {
             <option value="short">Shortest first</option>
           </select>
         </label>
+        </div>
       </div>
 
-      <div className="mt-5 overflow-x-auto rounded-lg border border-line bg-panel">
-        <table className="w-full min-w-[640px] text-left text-sm">
+      <div className="am-library-panel">
+        <div className="am-library-heading"><h2>Incident collection</h2><span aria-live="polite">{solved} of {rows.length} completed</span></div>
+        <div className="am-library-scroll">
+        <table className="am-library-table w-full min-w-[640px] text-left text-sm">
           <caption className="sr-only">Exercises matching the filters, page {current + 1} of {pages}</caption>
           <thead className="border-b border-line text-xs text-muted">
             <tr>
@@ -154,7 +160,7 @@ function PracticeInner() {
               const completed = done(e);
               const needs = e.prerequisite ? entry(`ch${e.prerequisite}`) : undefined;
               return (
-                <tr key={e.id} className={cx("align-top", !unlocked && "text-muted")}>
+                <tr key={e.id} className={cx("align-top", !unlocked && "am-library-locked text-muted", completed && "am-library-completed")}>
                   <td className="px-3 py-2.5">
                     <span className="inline-flex items-center gap-1.5 text-xs">
                       <StatusIcon status={completed ? "passed" : "idle"} />
@@ -185,11 +191,12 @@ function PracticeInner() {
             })}
           </tbody>
         </table>
-        {shown.length === 0 && <p className="p-6 text-center text-sm text-muted">Nothing matches these filters.</p>}
+        </div>
+        {shown.length === 0 && <div className="am-library-empty"><span aria-hidden="true">⌕</span><h3>A different challenge is waiting.</h3><p>Try another concept or clear your filters to explore the full library.</p><Button onClick={() => setParams(new URLSearchParams(), { replace: true })}>Clear filters</Button></div>}
       </div>
 
       {pages > 1 && (
-        <nav className="mt-4 flex items-center justify-between text-xs text-muted" aria-label="Pages">
+        <nav className="am-library-pagination" aria-label="Pages">
           <span>
             {current * PAGE + 1}–{Math.min(rows.length, (current + 1) * PAGE)} of {rows.length}
           </span>

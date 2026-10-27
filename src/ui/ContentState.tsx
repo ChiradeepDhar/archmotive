@@ -6,13 +6,14 @@ import { Button } from "./kit";
 export function CatalogGate({ children }: { children: ReactNode }) {
   const { catalog, status, error, retry } = useContent();
   if (catalog) return <>{children}</>;
-  if (status === "loading") return <div role="status" className="p-8 text-sm text-muted">Loading exercises…</div>;
+  if (status === "loading") return <div role="status" className="am-content-loading"><span /><p>Preparing your practice ground…</p></div>;
   return (
-    <div className="mx-auto max-w-xl p-10 text-sm">
+    <div className="am-content-state text-sm">
+      <span className="am-section-kicker">YOUR PRACTICE GROUND</span>
       <h1 className="text-lg font-semibold">{status === "unconfigured" ? "No exercises in this build" : "Exercises could not be loaded"}</h1>
       <p className="mt-2 text-muted">
         {status === "unconfigured"
-          ? "This build has no content registry configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or VITE_CONTENT_SOURCE=local for development."
+          ? "The practice library has not been connected to this deployment yet. Your saved work remains on this device."
           : navigator.onLine
             ? `The exercise registry did not respond (${error ?? "unknown error"}). Your code and progress on this device are safe.`
             : "You are offline, and exercises have not been loaded on this device before. Connect once and they stay available offline."}
