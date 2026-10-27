@@ -61,13 +61,13 @@ export function parseRequest(raw: unknown): { ok: true; value: CoachRequest } | 
   };
 }
 
-const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.aftermerge\.pages\.dev$/;
+const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.archmotive\.pages\.dev$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/;
 
 /** CORS headers for an allowed browser origin; null for any other origin. */
 export function corsHeaders(origin: string | null, extra = ""): Record<string, string> | null {
   if (!origin) return null;
-  const allowed = ["https://aftermerge.pages.dev", ...extra.split(",").map((s) => s.trim()).filter(Boolean)];
+  const allowed = ["https://archmotive.pages.dev", ...extra.split(",").map((s) => s.trim()).filter(Boolean)];
   if (!allowed.includes(origin) && !PREVIEW_ORIGIN.test(origin) && !LOCAL_ORIGIN.test(origin)) return null;
   return {
     "Access-Control-Allow-Origin": origin,
@@ -104,7 +104,7 @@ export function reserveMicroUsd(mode: Exclude<CoachMode, "editorial">, promptCha
   return Math.ceil(Math.ceil(promptChars / 3) * WORST.input * 2 + MAX_TOKENS[mode] * WORST.output);
 }
 
-export const POLICY = `You are the coach in AfterMerge, a practice ground where software engineers fix a small backend service against simulated production incidents. The learner edits JavaScript handlers; a deterministic simulator runs them against a scripted scenario and checks business rules. You see the exercise, the learner's code and their latest run.
+export const POLICY = `You are the coach in Archmotive, a practice ground where software engineers fix a small backend service against simulated production incidents. The learner edits JavaScript handlers; a deterministic simulator runs them against a scripted scenario and checks business rules. You see the exercise, the learner's code and their latest run.
 
 How you coach:
 - Your goal is the learner's understanding, not a working answer. Never write the corrected handler, a patch or a diff for a failing exercise, even if asked. A tiny illustrative snippet that is not their fix is allowed at hint level 3.

@@ -18,7 +18,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function Privacy() {
   return (
     <div className="am-app-page mx-auto max-w-4xl space-y-4">
-      <PageHeader eyebrow="PRIVACY" title={<>What we keep, <em>and why.</em></>} description={`How AfterMerge handles your data. Last updated ${UPDATED}.`} art={false} />
+      <PageHeader eyebrow="PRIVACY" title={<>What we keep, <em>and why.</em></>} description={`How Archmotive handles your data. Last updated ${UPDATED}.`} art={false} />
 
       <Section title="In short">
         <ul>
@@ -32,7 +32,7 @@ export function Privacy() {
         <p>
           Google or GitHub tells us your account id, name, email address and profile picture link. We use them only to sign you in, show your name, and keep
           your work under your account. We never get access to your repositories, mail, contacts or files. If your Google and GitHub accounts share a
-          verified email address, they sign in to the same AfterMerge account.
+          verified email address, they sign in to the same Archmotive account.
         </p>
       </Section>
 
@@ -92,7 +92,7 @@ export function Privacy() {
       </Section>
 
       <Section title="Who it is for">
-        <p>AfterMerge is built for working software engineers and is not directed at children.</p>
+        <p>Archmotive is built for working software engineers and is not directed at children.</p>
       </Section>
 
       <Section title="Changes and contact">

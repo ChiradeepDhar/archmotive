@@ -125,7 +125,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={cx("h-6 w-6", className)}>
       <rect width="32" height="32" rx="7" className="fill-ink" />
-      <path d="M9 22V10l7 7 7-7v12" fill="none" stroke="var(--am-accent)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.5 23.5v-7.5a6.5 6.5 0 0 1 13 0v7.5M9.5 18.5h13" fill="none" stroke="var(--am-accent)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

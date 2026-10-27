@@ -58,7 +58,7 @@ export class WorkerRunner implements ScenarioRunner {
   }
 
   private spawn(): Worker {
-    return new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "aftermerge-runner" });
+    return new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "archmotive-runner" });
   }
 
   private recycle() {

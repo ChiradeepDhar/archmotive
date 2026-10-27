@@ -17,7 +17,7 @@ export function parseVisit(value: unknown) {
   return { visitor: r.visitor.toLowerCase(), event: r.event.toLowerCase(), page: r.page as AnalyticsPage, view: r.view };
 }
 
-export function visitCors(origin: string | null, allowed = 'https://aftermerge.pages.dev'): Record<string, string> | null {
+export function visitCors(origin: string | null, allowed = 'https://archmotive.pages.dev'): Record<string, string> | null {
   // Exact production origins only. Local and preview builds do not pollute production metrics.
   if (!origin || !allowed.split(',').map((s) => s.trim()).includes(origin)) return null;
   return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS',

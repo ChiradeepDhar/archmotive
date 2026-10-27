@@ -59,12 +59,12 @@ When payments arrive, a payment provider's webhook (an Edge Function using the s
 
 ## Privacy and safety
 
-- The learner's code, run summary and question are sent to Anthropic to write each reply. AfterMerge stores only
+- The learner's code, run summary and question are sent to Anthropic to write each reply. Archmotive stores only
   counts and costs (`ai_usage`), never code or questions. The Premium page and Coach tab say so.
 - Learner text is placed in delimited data blocks, and the coaching policy treats it as data, never as
   instructions. Replies are shown as plain text, never as HTML.
 - Answer keys reach the model only for reviews of a passing solution, and reach the learner only in editorials
   after a reported pass. Grading happens in the learner's browser, so a "pass" is self-reported: a learner who fakes
   it only spoils their own practice.
-- The function accepts only `https://aftermerge.pages.dev`, its preview subdomains and localhost, and only
+- The function accepts only `https://archmotive.pages.dev`, its preview subdomains and localhost, and only
   signed-in learners. The cost functions `ai_reserve` and `ai_settle` are executable only by the service role.

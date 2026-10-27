@@ -237,7 +237,7 @@ export async function loadMission(src: ContentSource, entry: CatalogEntry): Prom
       if (src.cacheable !== false) await db.putContent(key, rec);
     }
     if (rec.body.code.judgeApi > JUDGE_API_VERSION)
-      throw new ContentUnavailableError("This exercise needs a newer version of AfterMerge. Reload the page to update.", "update");
+      throw new ContentUnavailableError("This exercise needs a newer version of Archmotive. Reload the page to update.", "update");
     const kit = await loadModule(src, rec.kitHash);
     return toMission(entry, rec, kit);
   } catch (e) {

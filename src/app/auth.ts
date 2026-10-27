@@ -27,7 +27,7 @@ export interface GateState {
 export const needsSignIn = (s: GateState) => s.cloud && (!s.signedIn || s.expired);
 
 const FALLBACK = "/app";
-const BASE = "https://aftermerge.invalid";
+const BASE = "https://archmotive.invalid";
 
 /**
  * Where to send someone after sign-in. Only a path inside this app is accepted, so a crafted

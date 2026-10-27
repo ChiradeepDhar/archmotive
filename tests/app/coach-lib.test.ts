@@ -88,10 +88,10 @@ describe("coach cost controls", () => {
 });
 
 describe("coach origins", () => {
-  it.each(["https://aftermerge.pages.dev", "https://3f2a1b.aftermerge.pages.dev", "http://localhost:5173", "http://127.0.0.1:4174"])("allows %s", (o) => {
+  it.each(["https://archmotive.pages.dev", "https://3f2a1b.archmotive.pages.dev", "http://localhost:5173", "http://127.0.0.1:4174"])("allows %s", (o) => {
     expect(corsHeaders(o)?.["Access-Control-Allow-Origin"]).toBe(o);
   });
-  it.each(["https://evil.example", "https://aftermerge.pages.dev.evil.example", "http://aftermerge.pages.dev", "null", ""])("refuses %s", (o) => {
+  it.each(["https://evil.example", "https://archmotive.pages.dev.evil.example", "http://archmotive.pages.dev", "null", ""])("refuses %s", (o) => {
     expect(corsHeaders(o || null)).toBeNull();
   });
 });

@@ -48,7 +48,7 @@ export function Premium() {
           </ul>
           <div className="mt-5">
             {!cloud ? (
-              <p className="text-xs text-muted">Premium is part of the online version of AfterMerge.</p>
+              <p className="text-xs text-muted">Premium is part of the online version of Archmotive.</p>
             ) : !signedIn ? (
               <Button variant="primary" onClick={() => openSignIn("coach")}>
                 Sign in to join early access
@@ -79,7 +79,7 @@ export function Premium() {
           <li>It sees the exercise, your code and your latest run, and cites the timeline steps it is talking about.</li>
           <li>It is built to make you think: hints get more specific one rung at a time, and it will not write the fix for a failing exercise.</li>
           <li>Up to 25 replies a day and 100 a month during early access.</li>
-          <li>Your code and run are sent to Anthropic to write each reply. AfterMerge stores only how many replies you used, never your code or questions.</li>
+          <li>Your code and run are sent to Anthropic to write each reply. Archmotive stores only how many replies you used, never your code or questions.</li>
         </ul>
         <p className="mt-3">
           <Link to="/practice" className="text-accent underline">

@@ -5,7 +5,7 @@ export function NotFound() {
     <div className="am-content-state">
       <span className="am-section-kicker">A DIFFERENT PATH</span>
       <h1 className="text-xl font-semibold">Page not found</h1>
-      <p className="mt-2 text-sm text-muted">That address does not match anything in AfterMerge.</p>
+      <p className="mt-2 text-sm text-muted">That address does not match anything in Archmotive.</p>
       <Link to="/app" className="mt-4 inline-block text-sm text-accent underline">
         Go to the dashboard
       </Link>

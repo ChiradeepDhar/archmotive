@@ -43,7 +43,7 @@ function AccountPanel() {
         <AccountButton />
         <p className="text-xs text-muted">
           Stored in your account: your sign-in provider's user id, your name and email (from Google or GitHub), your code, notes, checkpoints, run summaries and
-          progress. Full run details stay on the device that ran them. AfterMerge requests no access to your repositories.
+          progress. Full run details stay on the device that ran them. Archmotive requests no access to your repositories.
         </p>
       </div>
     );
@@ -158,7 +158,7 @@ export function Settings() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `aftermerge-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `archmotive-export-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     announce("Export downloaded.");

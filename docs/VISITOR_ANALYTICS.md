@@ -18,7 +18,7 @@ The owner-only `/analytics` page shows active browsers in the last five minutes,
    | --- | --- |
    | `ANALYTICS_ENABLED` | `true` |
    | `ANALYTICS_HASH_SECRET` | A newly generated random secret with at least 32 characters; keep it server-side |
-   | `ANALYTICS_ALLOWED_ORIGINS` | Optional exact comma-separated origins; defaults to `https://aftermerge.pages.dev` |
+   | `ANALYTICS_ALLOWED_ORIGINS` | Optional exact comma-separated origins; defaults to `https://archmotive.pages.dev` |
 
    Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the function. Never put the hash secret or a service-role key into a `VITE_` variable or browser code. Keep the hash secret stable; changing it makes returning browsers appear new.
 4. Deploy the `visits` function. The existing **Functions** GitHub workflow now deploys both `coach` and `visits`, using the existing `SUPABASE_ACCESS_TOKEN` secret and `SUPABASE_PROJECT_REF` variable. It also supports **Run workflow**. Alternatively, from this repo:
@@ -28,7 +28,7 @@ The owner-only `/analytics` page shows active browsers in the last five minutes,
    ```
 
    `supabase/config.toml` deliberately makes **only** the `visits` collector public (`verify_jwt = false`), so signed-out visitors can be counted. This does not make analytics reports public or change the coach's authentication. [Supabase function configuration](https://supabase.com/docs/guides/functions/function-configuration)
-5. In GitHub **Settings → Secrets and variables → Actions → Variables**, set `ANALYTICS_ENABLED=true`. The CI build maps it to `VITE_ANALYTICS_ENABLED`. `ANALYTICS_HOSTS` optionally specifies exact hostnames; the default is `aftermerge.pages.dev`. For a direct Cloudflare build, set `VITE_ANALYTICS_ENABLED=true` and, optionally, `VITE_ANALYTICS_HOSTS` in its build environment. Build and deploy the frontend normally.
+5. In GitHub **Settings → Secrets and variables → Actions → Variables**, set `ANALYTICS_ENABLED=true`. The CI build maps it to `VITE_ANALYTICS_ENABLED`. `ANALYTICS_HOSTS` optionally specifies exact hostnames; the default is `archmotive.pages.dev`. For a direct Cloudflare build, set `VITE_ANALYTICS_ENABLED=true` and, optionally, `VITE_ANALYTICS_HOSTS` in its build environment. Build and deploy the frontend normally.
 6. Visit the production homepage, then sign in as the appointed owner and open `/analytics`. Only the owner sees an **Analytics** navigation item and an **Open analytics** link in Settings. Signed-out visitors and other learners see the generic page-not-found screen on a direct visit and cannot fetch a report directly. If owner access is revoked, the next rejected report refresh clears the displayed report and rechecks access.
 
 Keep preview and local hosts excluded from production collection. `vite preview` serves frontend files, not Supabase Edge Functions; it can show the page but cannot simulate a production collector automatically.

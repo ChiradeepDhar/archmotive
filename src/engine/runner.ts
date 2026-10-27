@@ -124,7 +124,7 @@ export function runScenario(
     vm.setProp(vm.global, "__host", hostFn);
     hostFn.dispose();
 
-    const boot = evalIn(vm, prelude(built.seed), "aftermerge:prelude");
+    const boot = evalIn(vm, prelude(built.seed), "archmotive:prelude");
     if (!boot.ok) return finish({ status: "runner_error", runnerError: `Prelude failed: ${boot.error.message}` });
 
     for (const mod of modules) {
@@ -141,7 +141,7 @@ export function runScenario(
     const exportsByFile: Record<string, string[]> = {};
     for (const file of handlerFiles) {
       stepDeadline = Date.now() + limits.perStepMs;
-      const r = evalIn(vm, `__preload(${JSON.stringify(file)})`, "aftermerge:loader");
+      const r = evalIn(vm, `__preload(${JSON.stringify(file)})`, "archmotive:loader");
       if (!r.ok) {
         if (timedOut || isInterrupt(r.error))
           return finish({ status: "limit_exceeded", limit: { kind: "time", message: `Loading ${file} took longer than ${limits.perStepMs} ms. Look for a loop at the top level of the file.` } });
@@ -199,7 +199,7 @@ export function runScenario(
       const invoked = evalIn(
         vm,
         `__invoke(${JSON.stringify(file)}, ${JSON.stringify(step.handler)}, ${JSON.stringify(JSON.stringify(rec.input))})`,
-        "aftermerge:invoke",
+        "archmotive:invoke",
       );
       let failure: SimError | undefined = invoked.ok ? undefined : invoked.error;
       for (let guard = 0; !failure && guard < 1000 && rt.hasPendingJob(); guard++) {
@@ -231,7 +231,7 @@ export function runScenario(
       }
       if (failure) return finish({ status: "runner_error", runnerError: failure.message });
 
-      const settledRes = evalIn(vm, "__settled()", "aftermerge:settle");
+      const settledRes = evalIn(vm, "__settled()", "archmotive:settle");
       if (!settledRes.ok) return finish({ status: "runner_error", runnerError: settledRes.error.message });
       const raw = String(settledRes.value);
       if (raw.length > limits.maxValueBytes) {
