@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { AccountButton, MigrationBanner } from "./Account";
 import { cx, Logo } from "./kit";
 
 export function ThemeToggle() {
@@ -41,6 +42,7 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
       <div className="ml-auto flex items-center gap-2">
         {children}
         <ThemeToggle />
+        <AccountButton />
       </div>
     </header>
   );
@@ -64,12 +66,21 @@ export function AppLayout() {
       </a>
       <TopBar />
       <StorageNotice />
+      <MigrationBanner />
       <main id="main" className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-line px-4 py-4 text-xs text-muted">
-        AfterMerge free pilot. Code runs in your browser in a simulated environment; progress is stored on this device.
-      </footer>
+      <Footer />
     </div>
+  );
+}
+
+function Footer() {
+  const { account } = useApp();
+  return (
+    <footer className="border-t border-line px-4 py-4 text-xs text-muted">
+      AfterMerge free pilot. Code runs in your browser in a simulated environment;{" "}
+      {account ? "your code and progress sync to your account." : "progress is stored on this device until you sign in."}
+    </footer>
   );
 }

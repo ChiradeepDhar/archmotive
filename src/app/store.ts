@@ -1,10 +1,14 @@
 // Local-first persistence. IndexedDB when available; an in-memory fallback otherwise
 // (private windows, blocked storage), surfaced to the user as "not saved on this device".
+// Every record carries an `owner`: "guest", or "u:<user id>" once signed in, so one
+// account's work never appears in another account's session on the same device.
 import { openDB, type IDBPDatabase } from "idb";
 import type { CheckOutcome, GradeResult } from "@/engine/grade";
 import type { ProjectFiles, RunTrace } from "@/engine/types";
 
 export const OWNER_GUEST = "guest";
+export const ownerForUser = (userId: string) => `u:${userId}`;
+export const isAccountOwner = (owner: string) => owner.startsWith("u:");
 
 export interface WorkspaceRec {
   key: string;
@@ -44,8 +48,9 @@ export interface RunRec {
   passed: number;
   total: number;
   checks: Pick<CheckOutcome, "id" | "status" | "concepts" | "title">[];
-  files: ProjectFiles;
-  trace: RunTrace;
+  /** Kept on the device that ran it; summaries synced from other devices have neither. */
+  files?: ProjectFiles;
+  trace?: RunTrace;
 }
 
 export interface ProgressRec {
@@ -55,6 +60,7 @@ export interface ProgressRec {
   practiceDays: string[];
   milestones: Record<string, number>;
   xp: number;
+  updatedAt?: number;
 }
 
 export interface Prefs {
@@ -64,9 +70,34 @@ export interface Prefs {
   showXp: boolean;
 }
 
+/** A local change not yet confirmed by the cloud. Stored durably, so it survives reloads and offline periods. */
+export interface PendingRec {
+  id: string;
+  owner: string;
+  kind: ChangeKind;
+  key: string;
+  op: "put" | "delete";
+  at: number;
+}
+
+export type ChangeKind = "workspace" | "checkpoint" | "run" | "progress";
+export type Change = Omit<PendingRec, "id" | "at">;
+
+export interface OwnerData {
+  workspaces: WorkspaceRec[];
+  checkpoints: CheckpointRec[];
+  runs: RunRec[];
+  progress: ProgressRec;
+}
+
 export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters: {}, drills: {}, practiceDays: [], milestones: {}, xp: 0 });
 
-type StoreName = "workspaces" | "checkpoints" | "runs" | "progress";
+/** "u:abc|drill:webhook-storm" -> "drill:webhook-storm" (the key the cloud stores). */
+export const remoteWorkspaceKey = (localKey: string) => localKey.slice(localKey.indexOf("|") + 1);
+export const localWorkspaceKey = (owner: string, remoteKey: string) => `${owner}|${remoteKey}`;
+
+type StoreName = "workspaces" | "checkpoints" | "runs" | "progress" | "pending";
+const STORES: StoreName[] = ["workspaces", "checkpoints", "runs", "progress", "pending"];
 
 interface Backend {
   get<T>(store: StoreName, key: string): Promise<T | undefined>;
@@ -77,18 +108,14 @@ interface Backend {
   clear(): Promise<void>;
 }
 
+const keyOf = (store: StoreName, v: Record<string, unknown>) =>
+  String(store === "workspaces" ? v.key : store === "progress" ? v.owner : v.id);
+
 function memoryBackend(): Backend {
-  const data: Record<StoreName, Map<string, unknown>> = {
-    workspaces: new Map(),
-    checkpoints: new Map(),
-    runs: new Map(),
-    progress: new Map(),
-  };
-  const keyOf = (store: StoreName, v: Record<string, unknown>) =>
-    String(store === "workspaces" ? v.key : store === "progress" ? v.owner : v.id);
+  const data = Object.fromEntries(STORES.map((s) => [s, new Map<string, unknown>()])) as Record<StoreName, Map<string, unknown>>;
   return {
     async get(store, key) {
-      return data[store].get(key) as never;
+      return structuredClone(data[store].get(key)) as never;
     },
     async put(store, value) {
       data[store].set(keyOf(store, value as Record<string, unknown>), structuredClone(value));
@@ -97,10 +124,10 @@ function memoryBackend(): Backend {
       data[store].delete(key);
     },
     async byWorkspace(store, workspaceKey) {
-      return [...data[store].values()].filter((v) => (v as { workspaceKey: string }).workspaceKey === workspaceKey) as never;
+      return [...data[store].values()].filter((v) => (v as { workspaceKey: string }).workspaceKey === workspaceKey).map((v) => structuredClone(v)) as never;
     },
     async all(store) {
-      return [...data[store].values()] as never;
+      return [...data[store].values()].map((v) => structuredClone(v)) as never;
     },
     async clear() {
       Object.values(data).forEach((m) => m.clear());
@@ -118,8 +145,8 @@ function idbBackend(db: IDBPDatabase): Backend {
     byWorkspace: (store, workspaceKey) => db.getAllFromIndex(store, "workspaceKey", workspaceKey),
     all: (store) => db.getAll(store),
     clear: async () => {
-      const tx = db.transaction(["workspaces", "checkpoints", "runs", "progress"], "readwrite");
-      await Promise.all([tx.objectStore("workspaces").clear(), tx.objectStore("checkpoints").clear(), tx.objectStore("runs").clear(), tx.objectStore("progress").clear(), tx.done]);
+      const tx = db.transaction(STORES, "readwrite");
+      await Promise.all([...STORES.map((s) => tx.objectStore(s).clear()), tx.done]);
     },
   };
 }
@@ -130,12 +157,15 @@ export function storage() {
   return (backendPromise ??= (async () => {
     try {
       if (typeof indexedDB === "undefined") throw new Error("no indexedDB");
-      const db = await openDB("aftermerge", 1, {
-        upgrade(d) {
-          d.createObjectStore("workspaces", { keyPath: "key" });
-          d.createObjectStore("checkpoints", { keyPath: "id" }).createIndex("workspaceKey", "workspaceKey");
-          d.createObjectStore("runs", { keyPath: "id" }).createIndex("workspaceKey", "workspaceKey");
-          d.createObjectStore("progress", { keyPath: "owner" });
+      const db = await openDB("aftermerge", 2, {
+        upgrade(d, oldVersion) {
+          if (oldVersion < 1) {
+            d.createObjectStore("workspaces", { keyPath: "key" });
+            d.createObjectStore("checkpoints", { keyPath: "id" }).createIndex("workspaceKey", "workspaceKey");
+            d.createObjectStore("runs", { keyPath: "id" }).createIndex("workspaceKey", "workspaceKey");
+            d.createObjectStore("progress", { keyPath: "owner" });
+          }
+          if (oldVersion < 2) d.createObjectStore("pending", { keyPath: "id" });
         },
       });
       return { backend: idbBackend(db), persistent: true };
@@ -150,45 +180,118 @@ export function __setStorageForTests(b: Promise<{ backend: Backend; persistent: 
   backendPromise = b;
 }
 
+// ---------------------------------------------------------------- change feed
+
+type Listener = (change: Change) => void;
+const listeners = new Set<Listener>();
+
+/** Subscribe to local writes of signed-in users' records (guest writes never sync). */
+export function onLocalChange(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+interface WriteOpts {
+  /** The write came from the cloud: do not queue it to be sent back. */
+  fromSync?: boolean;
+}
+
+async function recordChange(change: Change, opts?: WriteOpts) {
+  if (opts?.fromSync || !isAccountOwner(change.owner)) return;
+  const pending: PendingRec = { ...change, id: `${change.owner}|${change.kind}|${change.key}`, at: Date.now() };
+  await (await b()).put("pending", pending);
+  listeners.forEach((l) => l(change));
+}
+
 const b = async () => (await storage()).backend;
 export const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export const workspaceKey = (owner: string, kind: "project" | "drill", drillId?: string) =>
   kind === "project" ? `${owner}|project` : `${owner}|drill:${drillId}`;
 
+const byOwner = <T extends { owner: string }>(owner: string) => (xs: T[]) => xs.filter((x) => x.owner === owner);
+
 export const db = {
   getWorkspace: async (key: string) => (await b()).get<WorkspaceRec>("workspaces", key),
-  putWorkspace: async (w: WorkspaceRec) => (await b()).put("workspaces", w),
-  allWorkspaces: async (owner: string) => (await (await b()).all<WorkspaceRec>("workspaces")).filter((w) => w.owner === owner),
+  putWorkspace: async (w: WorkspaceRec, opts?: WriteOpts) => {
+    await (await b()).put("workspaces", w);
+    await recordChange({ owner: w.owner, kind: "workspace", key: w.key, op: "put" }, opts);
+  },
+  allWorkspaces: async (owner: string) => byOwner<WorkspaceRec>(owner)(await (await b()).all<WorkspaceRec>("workspaces")),
 
+  getCheckpoint: async (id: string) => (await b()).get<CheckpointRec>("checkpoints", id),
   checkpoints: async (workspaceKey: string) =>
     (await (await b()).byWorkspace<CheckpointRec>("checkpoints", workspaceKey)).sort((x, y) => y.createdAt - x.createdAt),
-  putCheckpoint: async (c: CheckpointRec) => (await b()).put("checkpoints", c),
-  deleteCheckpoint: async (id: string) => (await b()).delete("checkpoints", id),
+  putCheckpoint: async (c: CheckpointRec, opts?: WriteOpts) => {
+    await (await b()).put("checkpoints", c);
+    await recordChange({ owner: c.owner, kind: "checkpoint", key: c.id, op: "put" }, opts);
+  },
+  deleteCheckpoint: async (id: string, opts?: WriteOpts) => {
+    const existing = await (await b()).get<CheckpointRec>("checkpoints", id);
+    await (await b()).delete("checkpoints", id);
+    if (existing) await recordChange({ owner: existing.owner, kind: "checkpoint", key: id, op: "delete" }, opts);
+  },
 
+  getRun: async (id: string) => (await b()).get<RunRec>("runs", id),
   runs: async (workspaceKey: string) => (await (await b()).byWorkspace<RunRec>("runs", workspaceKey)).sort((x, y) => y.createdAt - x.createdAt),
-  allRuns: async (owner: string) => (await (await b()).all<RunRec>("runs")).filter((r) => r.owner === owner).sort((x, y) => y.createdAt - x.createdAt),
+  allRuns: async (owner: string) => byOwner<RunRec>(owner)(await (await b()).all<RunRec>("runs")).sort((x, y) => y.createdAt - x.createdAt),
   /** Keeps the most recent runs per workspace so local storage stays bounded. */
-  putRun: async (r: RunRec, keep = 25) => {
+  putRun: async (r: RunRec, opts?: WriteOpts & { keep?: number }) => {
     const backend = await b();
     await backend.put("runs", r);
     const all = (await backend.byWorkspace<RunRec>("runs", r.workspaceKey)).sort((x, y) => y.createdAt - x.createdAt);
-    for (const old of all.slice(keep)) await backend.delete("runs", old.id);
+    for (const old of all.slice(opts?.keep ?? 25)) await backend.delete("runs", old.id);
+    await recordChange({ owner: r.owner, kind: "run", key: r.id, op: "put" }, opts);
   },
 
   getProgress: async (owner: string) => (await (await b()).get<ProgressRec>("progress", owner)) ?? emptyProgress(owner),
-  putProgress: async (p: ProgressRec) => (await b()).put("progress", p),
+  putProgress: async (p: ProgressRec, opts?: WriteOpts) => {
+    await (await b()).put("progress", p);
+    await recordChange({ owner: p.owner, kind: "progress", key: p.owner, op: "put" }, opts);
+  },
+
+  pending: async (owner: string) => byOwner<PendingRec>(owner)(await (await b()).all<PendingRec>("pending")).sort((x, y) => x.at - y.at),
+  removePending: async (p: PendingRec) => {
+    const backend = await b();
+    const current = await backend.get<PendingRec>("pending", p.id);
+    // A newer change to the same record arrived while this one was uploading: keep it queued.
+    if (current && current.at === p.at) await backend.delete("pending", p.id);
+  },
+
+  ownerData: async (owner: string): Promise<OwnerData> => {
+    const backend = await b();
+    return {
+      workspaces: byOwner<WorkspaceRec>(owner)(await backend.all<WorkspaceRec>("workspaces")),
+      checkpoints: byOwner<CheckpointRec>(owner)(await backend.all<CheckpointRec>("checkpoints")),
+      runs: byOwner<RunRec>(owner)(await backend.all<RunRec>("runs")),
+      progress: await db.getProgress(owner),
+    };
+  },
+
+  hasData: async (owner: string) => {
+    const d = await db.ownerData(owner);
+    return d.workspaces.length > 0 || d.runs.length > 0 || Object.keys(d.progress.chapters).length > 0;
+  },
+
+  /** Removes every local record of one owner, including queued changes. Never touches the cloud. */
+  deleteOwner: async (owner: string) => {
+    const backend = await b();
+    for (const store of STORES) {
+      for (const rec of await backend.all<Record<string, unknown>>(store)) {
+        if (rec.owner === owner) await backend.delete(store, keyOf(store, rec));
+      }
+    }
+  },
 
   exportAll: async (owner: string) => {
-    const backend = await b();
-    const own = <T extends { owner: string }>(xs: T[]) => xs.filter((x) => x.owner === owner);
+    const d = await db.ownerData(owner);
     return {
       exportedAt: new Date().toISOString(),
       format: "aftermerge-export-1",
-      workspaces: own(await backend.all<WorkspaceRec>("workspaces")),
-      checkpoints: own(await backend.all<CheckpointRec>("checkpoints")),
-      runs: own(await backend.all<RunRec>("runs")).map(({ trace, ...rest }) => ({ ...rest, traceStatus: trace.status })),
-      progress: await db.getProgress(owner),
+      workspaces: d.workspaces,
+      checkpoints: d.checkpoints,
+      runs: d.runs.map(({ trace, ...rest }) => ({ ...rest, traceStatus: trace?.status })),
+      progress: d.progress,
     };
   },
   clearAll: async () => (await b()).clear(),
@@ -212,8 +315,8 @@ export function loadPrefs(): Prefs {
 export function savePrefs(p: Prefs) {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
-    localStorage.setItem("am.theme", p.theme === "system" ? "" : p.theme);
     if (p.theme === "system") localStorage.removeItem("am.theme");
+    else localStorage.setItem("am.theme", p.theme);
   } catch {
     // Preferences are a convenience; the app works without them.
   }

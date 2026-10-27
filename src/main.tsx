@@ -11,6 +11,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Practice } from "./pages/Practice";
 import { Settings } from "./pages/Settings";
 import { NotFound, RouteError } from "./pages/NotFound";
+import { AuthCallback } from "./pages/AuthCallback";
 
 const Workspace = lazy(() => import("./pages/Workspace"));
 
@@ -20,6 +21,7 @@ function Loading() {
 
 const router = createBrowserRouter([
   { path: "/", element: <Landing />, errorElement: <RouteError /> },
+  { path: "/auth/callback", element: <AuthCallback />, errorElement: <RouteError /> },
   {
     element: <AppLayout />,
     errorElement: <RouteError />,

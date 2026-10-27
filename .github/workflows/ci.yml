@@ -42,6 +42,12 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # Public by design: row-level security protects the data, and the app refuses
+          # service_role or secret keys. Stored as repository variables, not secrets.
+          # Empty values build a local-only app with accounts switched off.
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
 
       - name: Keep the build for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

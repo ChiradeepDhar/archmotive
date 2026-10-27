@@ -20,6 +20,7 @@ import { runMission } from "@/app/run";
 import { db, uid, workspaceKey, type CheckpointRec, type RunRec, type WorkspaceRec } from "@/app/store";
 import { Badge, Button, Kbd, cx } from "@/ui/kit";
 import { StorageNotice, ThemeToggle } from "@/ui/Layout";
+import { SyncBadge } from "@/ui/Account";
 import { Logo } from "@/ui/kit";
 import { NotFound } from "./NotFound";
 import CodeEditor from "@/workspace/CodeEditor";
@@ -144,9 +145,10 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       const rs = (await db.runs(wsKey)).filter((r) => r.missionId === mId);
       if (!live) return;
       setWs(w);
-      if (rs[0] && rs[0].scenarioVersion === mission.scenario.version) {
+      const latest = rs.find((r) => r.trace);
+      if (latest?.trace && latest.scenarioVersion === mission.scenario.version) {
         const { grade } = await import("@/engine/grade");
-        setShown({ trace: rs[0].trace, result: grade(mission.scenario, rs[0].trace), fromHistory: rs[0].createdAt });
+        setShown({ trace: latest.trace, result: grade(mission.scenario, latest.trace), fromHistory: latest.createdAt });
       }
       refreshLists();
     })();
@@ -357,6 +359,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
         <span className={cx("hidden text-[11px] md:inline", saveState === "error" ? "text-bad" : "text-muted")} aria-live="polite">
           {saveText}
         </span>
+        <SyncBadge className="hidden lg:inline-flex" />
         {!isChapter && ws && <Badge>variation {ws.seed}</Badge>}
         <div className="ml-auto flex items-center gap-1.5">
           {cpLabel === null ? (
@@ -413,6 +416,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
               onOpenRun={async (r) => {
                 const { grade } = await import("@/engine/grade");
                 if (r.scenarioVersion !== mission.scenario.version) return announce("That run used an older scenario version and cannot be regraded.");
+                if (!r.trace) return announce("This run happened on another device; its full details stay there. The summary is in your history.");
                 setShown({ trace: r.trace, result: grade(mission.scenario, r.trace), fromHistory: r.createdAt });
                 setCompare(null);
               }}

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { CHAPTERS, DRILLS, TRACK } from "@/content";
 import { Badge, Logo } from "@/ui/kit";
 import { ThemeToggle } from "@/ui/Layout";
+import { AccountButton } from "@/ui/Account";
 
 // An excerpt of what chapter 1 actually shows when the starting code runs (seed 1).
 const EXCERPT = [
@@ -22,6 +23,7 @@ export function Landing() {
             Dashboard
           </Link>
           <ThemeToggle />
+          <AccountButton />
         </nav>
       </header>
       <main id="main">
@@ -98,7 +100,7 @@ export function Landing() {
               <li>Free while we learn what is useful. There is no paid plan yet.</li>
               <li>JavaScript runs in QuickJS inside your browser, against simulated services: not a real Node.js server, Docker container or multi-connection PostgreSQL database.</li>
               <li>Results are learning records computed on your device, not verified credentials.</li>
-              <li>Progress is saved in this browser. Account sync is not switched on in this pilot yet.</li>
+              <li>Progress is saved in this browser. Signing in with GitHub, where available, syncs it to your account.</li>
             </ul>
           </div>
         </section>

@@ -31,15 +31,20 @@ Implemented and working:
   to Cloudflare Pages only after the checks pass, and a security workflow (npm audit, gitleaks, Semgrep, OWASP ZAP
   baseline). Actions are pinned to commit SHAs; Dependabot covers npm and Actions. See `SECURITY.md`.
 
-Not implemented yet (weeks 2 to 4 of the zero-cost plan): Supabase sign-in, cloud sync and row-level security
-policies, guest-to-account migration, questions served from a database-backed registry, backups and error reporting.
+- **Accounts and sync (week 2).** GitHub sign-in through Supabase Auth; local-first sync with a durable offline queue;
+  conflict handling that never discards code; progress merged across devices; guest work moved into the account
+  without overwriting it; account deletion. Row-level security is tested in CI against real PostgreSQL. Switched on
+  once the Supabase project exists: `docs/SUPABASE_SETUP.md`.
+
+Not implemented yet (weeks 3 and 4 of the zero-cost plan): questions served from a database-backed registry, nightly
+backups and error reporting.
 
 ## Develop
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # engine boundaries + content validation (242 tests)
+npm test           # engine, content validation, row-level security, sync (285 tests)
 npm run typecheck
 npm run build      # production build in dist/
 npm run preview    # serves dist/ with the production security headers from public/_headers

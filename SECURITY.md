@@ -28,7 +28,9 @@ In scope:
   from learner code, or bypassing the runner's time, memory and output limits.
 - Content-Security-Policy and other headers in `public/_headers`.
 - CI and deployment workflows in `.github/workflows/`, including secret handling.
-- (When added) Supabase schema, row-level security policies and functions in `supabase/migrations/`.
+- Supabase schema, row-level security policies and functions in `supabase/migrations/`, and the sync code in
+  `src/app/sync.ts` and `src/app/store.ts` (for example, reaching another user's rows, or one account's local data
+  appearing in another account's session).
 
 Out of scope:
 
@@ -41,8 +43,11 @@ Out of scope:
 ## Handling of secrets
 
 - The browser bundle contains no secrets. Anything shipped to the browser is public by design.
-- A Supabase `service_role` key must never appear in client code, `.env` files committed to Git, or `VITE_*`
-  variables. It may exist only as a GitHub Actions secret for the content publish job.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable or anon key) are public and stored as GitHub
+  Actions **variables**. Row-level security is what protects data.
+- A Supabase `service_role` or secret key must never appear in client code, `.env` files committed to Git, or `VITE_*`
+  variables. `src/app/supabase.ts` refuses to start sync if it is given one. It may exist only as a GitHub Actions
+  secret for the week 3 content publish job.
 - `CLOUDFLARE_API_TOKEN` is scoped to Cloudflare Pages edit for this account and lives only in GitHub Actions secrets.
 - `.env` and `.env.local` are gitignored; gitleaks scans every push and the full history.
 
@@ -57,8 +62,13 @@ Out of scope:
 | Browser hardening | Strict CSP (no inline or external scripts; WebAssembly compile only), HSTS, frame blocking, nosniff, Permissions-Policy, COOP and CORP. | `public/_headers` |
 | Solutions kept out of the bundle | Reference and alternative implementations are used by tests only; a bundle check confirms they are not shipped. | `src/content/booking/code.ts` |
 | Supply chain | `npm ci --ignore-scripts`, lockfile, pinned Wrangler, GitHub Actions pinned to commit SHAs, Dependabot for npm and Actions. | `.github/` |
-| Continuous checks | Typecheck, 229 engine and content tests, npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
+| Continuous checks | Typecheck, 285 engine, content, row-level security and sync tests, npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
 | Deploy gate | Cloudflare deploys only after every CI check passes. | `.github/workflows/ci.yml` |
+| Row-level security | Every table owned per user; `anon` has no access; checkpoints and runs immutable; no TRUNCATE; size limits; tested in CI against real PostgreSQL, including a check that the tests catch a disabled or loosened policy. | `supabase/migrations/`, `tests/db/rls.test.ts` |
+| Sign-in | GitHub OAuth only (email sign-in off), PKCE flow, no repository access requested. | `src/app/supabase.ts`, `docs/SUPABASE_SETUP.md` |
+| Key guard | The client refuses `service_role` and `sb_secret_` keys and non-Supabase URLs. | `src/app/supabase.ts`, `tests/app/supabase.test.ts` |
+| Account separation on shared devices | Local records are scoped by owner (`guest` or `u:<user id>`); guest writes are never uploaded; sign-out can remove the account's local copy. | `src/app/store.ts`, `tests/app/sync.test.ts` |
+| Account deletion | `delete_current_user()` is SECURITY DEFINER, scoped to `auth.uid()`, executable only by signed-in users, and cascades to all data. | `supabase/migrations/0001_learner_data.sql` |
 
 ## Abuse and incident response playbook
 
@@ -81,8 +91,10 @@ The runbook for when, not if, something goes wrong. Pre-decided so nothing is im
 | Leaked `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard → My Profile → API Tokens → Roll; update the GitHub secret; check Pages deployments for anything unexpected and roll back. |
 | Malicious or broken deployment | Cloudflare dashboard → Workers & Pages → aftermerge → Deployments → roll back to the last good deployment. |
 | Sandbox escape reported | Roll back to the deployment before the vulnerable change; if every version is affected, deploy a build with the Run buttons disabled, then patch and redeploy. |
-| (When Supabase is added) Leaked `service_role` key | Supabase dashboard → Settings → API → rotate; update the GitHub secret; review database audit logs. |
-| (When Supabase is added) Spam sign-ups | Tighten Supabase Auth rate limits; GitHub sign-in only limits exposure. |
+| Leaked Supabase secret or `service_role` key | Supabase → Project Settings → API Keys → rotate or revoke; update any GitHub secret that held it; review database logs. |
+| RLS bypass reported | Confirm with a second test account; add the failing case to `tests/db/rls.test.ts`; fix the policy in a new migration; apply it in the SQL editor; redeploy. |
+| Spam sign-ups | Tighten Supabase Auth rate limits; ban the user (`update auth.users set banned_until = 'infinity' where id = '<uuid>'`). |
+| Compromised GitHub OAuth app secret | GitHub → Developer settings → OAuth Apps → AfterMerge → generate a new secret, delete the old one; paste the new one into Supabase. |
 | Database rows lost or corrupted | Restore from the last nightly encrypted dump (free tier has no managed backups). |
 
 ### Communication
@@ -110,7 +122,8 @@ Quarterly: pick one row from the containment table and time it. If it takes more
 - [x] Dependabot for npm and GitHub Actions; Actions pinned to SHAs
 - [x] Cloudflare secrets added and the first production deploy verified (2026-10-27, https://aftermerge.pages.dev)
 - [x] Dependabot alerts and security updates switched on in repository settings
-- [ ] Supabase project with row-level security and an automated cross-user access test (week 2)
+- [x] Row-level security migration and automated cross-user access tests (week 2)
+- [ ] Supabase project created, migration applied, GitHub sign-in configured (`docs/SUPABASE_SETUP.md`)
 - [ ] Nightly encrypted database backup with a rehearsed restore (week 4)
 - [ ] Error reporting (Sentry free plan) (week 4)
 - [ ] Own domain, `security@` mailbox and `security.txt`

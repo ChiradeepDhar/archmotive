@@ -1,0 +1,99 @@
+# Accounts and sync: Supabase setup
+
+AfterMerge works without accounts: everything stays in the browser. These steps switch on GitHub sign-in and cloud
+sync, on Supabase's free plan. About 20 minutes, once. Every step needs your own accounts, so they are yours to do.
+
+Free plan limits as checked on 2026-10-27: 500 MB database, 50,000 monthly active users, 5 GB egress a month, no
+backups, and projects pause after one week without activity ([Supabase pricing](https://supabase.com/pricing)).
+
+## 1. Create the project
+
+1. Sign up at <https://supabase.com/dashboard> and create a new project on the **Free** plan.
+2. **Name:** `aftermerge`. **Region:** the one nearest your learners (for India, Mumbai).
+3. **Database password:** generate a strong one and keep it in a password manager. The app never needs it.
+
+## 2. Create the tables and security policies
+
+1. Dashboard → **SQL Editor** → **New query**.
+2. Paste the whole of `supabase/migrations/0001_learner_data.sql` and click **Run**.
+3. Check **Table Editor**: four tables (`workspaces`, `checkpoints`, `runs`, `progress`), each marked **RLS enabled**.
+4. Check **Advisors → Security Advisor**: it should report no tables without row-level security.
+
+What the migration guarantees, and the tests that prove it (`tests/db/rls.test.ts`, run in CI on real PostgreSQL):
+
+- Signed-in users reach only their own rows; another user's rows are invisible and cannot be changed or deleted.
+- Signed-out visitors (`anon`) have no access to any table.
+- Checkpoints and run summaries cannot be edited once written; `TRUNCATE` is not granted.
+- Size limits per record, and pruning to the newest 50 runs and 30 automatic checkpoints per workspace.
+- `delete_current_user()` deletes only the caller's account and, by cascade, all of its data.
+
+## 3. Create a GitHub OAuth app
+
+1. In Supabase: **Authentication → Sign In / Providers → GitHub**. Copy the **Callback URL** shown there; it looks
+   like `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. In GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App**.
+   - Application name: `AfterMerge`
+   - Homepage URL: `https://aftermerge.pages.dev`
+   - Authorization callback URL: the Supabase callback URL from step 1
+3. **Register application**, then **Generate a new client secret**. Copy the Client ID and the secret.
+
+AfterMerge asks GitHub only for the user's identity and email; it requests no access to repositories.
+
+## 4. Switch on GitHub sign-in in Supabase
+
+1. **Authentication → Sign In / Providers → GitHub**: enable it, paste the Client ID and Client Secret, **Save**.
+2. **Authentication → Sign In / Providers → Email**: switch it **off**. GitHub is the only way in, so there are no
+   passwords to steal and no sign-up emails to abuse.
+3. **Authentication → URL Configuration**:
+   - Site URL: `https://aftermerge.pages.dev`
+   - Redirect URLs (add each):
+     - `https://aftermerge.pages.dev/auth/callback`
+     - `https://*.aftermerge.pages.dev/auth/callback` (preview deployments)
+     - `http://localhost:5173/auth/callback` (local development)
+4. **Authentication → Rate Limits**: tighten as below.
+
+| Limit | Recommended |
+| --- | --- |
+| Token refreshes per 5 minutes per IP | 50 |
+| Sign-ups and sign-ins per 5 minutes per IP | 5 |
+
+## 5. Give the build the public URL and key
+
+1. Supabase: **Project Settings → API Keys**. Copy the **publishable** key (`sb_publishable_…`) or the legacy
+   **anon** key. **Never** the secret or `service_role` key: it bypasses row-level security, and the app refuses to
+   start sync if it sees one.
+2. Supabase: **Project Settings → Data API** (or API): copy the **Project URL**.
+3. GitHub: <https://github.com/ChiradeepDhar/aftermerge/settings/variables/actions> → **Variables** tab →
+   **New repository variable**:
+   - `SUPABASE_URL`: the Project URL
+   - `SUPABASE_ANON_KEY`: the publishable or anon key
+
+These are variables, not secrets, because both values are public by design.
+
+## 6. Deploy and try it
+
+1. GitHub → **Actions → CI → Run workflow** on `main` (or push any commit).
+2. Open <https://aftermerge.pages.dev>, click **Sign in with GitHub**, approve, and you return signed in.
+3. If you had worked as a guest in that browser, a banner offers to move that work into your account. An existing
+   account project is never overwritten: the guest code becomes a checkpoint instead.
+
+For local development, copy `.env.example` to `.env.local` and fill in the same two values.
+
+## How sync behaves
+
+- Every change is saved in the browser first, then queued and uploaded. The queue survives reloads and offline periods.
+- The top bar shows Synced, Syncing, Offline (saved here) or Sync problem.
+- If the same code was edited on two devices before syncing, this device's version is kept and the other is saved as a
+  checkpoint named "Changes from another device".
+- Progress from several devices is merged: no completion is lost and XP is recomputed, never double-counted.
+- Run summaries sync; full run details stay on the device that ran them, to keep the database small.
+- Signing out can also remove the account's copy from the device (recommended on shared computers).
+- Settings → Delete account removes the account and all its data permanently.
+
+## Operating notes
+
+- **Pausing:** a free project with no activity for a week is paused. Real use prevents it; the week 4 nightly backup
+  job will also keep it active.
+- **Backups:** the free plan has none. Until the nightly encrypted backup exists (week 4), use Settings → Export.
+- **Leaked key:** only the public key ships to browsers. If a secret key ever leaks, rotate it in Supabase → Project
+  Settings → API Keys and follow `SECURITY.md`.
