@@ -31,6 +31,7 @@ function Loading() {
 const router = createBrowserRouter([
   { path: "/", element: <Landing />, errorElement: <RouteError /> },
   { path: "/auth/callback", element: <AuthCallback />, errorElement: <RouteError /> },
+  { path: "/auth/google", element: <AuthCallback />, errorElement: <RouteError /> },
   {
     element: <Suspense fallback={<Loading />}><AppLayout /></Suspense>,
     errorElement: <RouteError />,

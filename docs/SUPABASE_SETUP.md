@@ -115,12 +115,21 @@ as Google is enabled; no rebuild or deploy is needed. Google sign-in is free.
 3. **Clients → Create client** (or **Credentials → Create credentials → OAuth client ID**): type **Web
    application**, name `Archmotive web`.
    - **Authorised JavaScript origins**: `https://archmotive.pages.dev`
-   - **Authorised redirect URIs**: the **Callback URL** shown in Supabase under **Authentication → Sign In /
-     Providers → Google** (it looks like `https://<project-ref>.supabase.co/auth/v1/callback`).
+   - **Authorised redirect URIs**, both:
+     - `https://archmotive.pages.dev/auth/google` (step 6)
+     - the **Callback URL** shown in Supabase under **Authentication → Sign In / Providers → Google** (it looks
+       like `https://<project-ref>.supabase.co/auth/v1/callback`), used until step 6 is done
    - **Create**, then copy the **Client ID** and **Client secret**. Keep the secret in your password manager.
 4. **Audience** (or **OAuth consent screen**): click **Publish app** so anyone can sign in, not only test users.
 5. Supabase: **Authentication → Sign In / Providers → Google**: enable it, paste the Client ID and Client secret,
    **Save**. Leave **Skip nonce checks** off.
+6. **Show this site's name on Google's screen.** With only steps 1–5, Google says "to continue to
+   <project-ref>.supabase.co", because Google returns to Supabase. To have Google return to this site instead
+   (free; a Supabase custom domain would cost money), add the **Client ID** (public, not the secret) as a GitHub
+   repository variable: **Settings → Secrets and variables → Actions → Variables → New repository variable**,
+   name `GOOGLE_CLIENT_ID`. The next deploy picks it up. Google then sends a signed ID token back to
+   `/auth/google`, and Supabase verifies its signature, audience and nonce (`src/app/googleSignIn.ts`). Without
+   the variable, sign-in keeps working through Supabase's callback.
 
 **One person, one account.** Supabase links Google and GitHub sign-ins that share a verified email to the same
 user, so progress, Premium and the admin role carry over. Someone whose Google and GitHub emails differ gets two
