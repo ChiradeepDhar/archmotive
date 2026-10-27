@@ -20,6 +20,7 @@ const Workspace = lazy(() => import("./pages/Workspace"));
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
 const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.Premium })));
+const Privacy = lazy(() => import("./pages/Privacy").then((m) => ({ default: m.Privacy })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.Analytics })));
 
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
       { path: "/practice", element: <Practice /> },
       { path: "/settings", element: <Settings /> },
       { path: "/premium", element: <Premium /> },
+      { path: "/privacy", element: <Privacy /> },
       { path: "/analytics", element: <RequirePermission permission="analytics.read"><Analytics /></RequirePermission> },
     ],
   },

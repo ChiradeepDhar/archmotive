@@ -166,7 +166,12 @@ export function SignInDialog() {
             </Button>
           ))}
         </div>
-        <p className="mt-4 text-[11px] text-muted">Reading missions and editing code never needs an account.</p>
+        <p className="mt-4 text-[11px] text-muted">
+          Reading missions and editing code never needs an account.{" "}
+          <a href="/privacy" className="underline" onClick={closeSignIn}>
+            How we handle your data
+          </a>
+        </p>
       </div>
     </div>
   );
