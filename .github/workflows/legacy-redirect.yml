@@ -1,0 +1,50 @@
+name: Redirect the old address
+
+# Run by hand once archmotive.pages.dev is live. Replaces what the old aftermerge.pages.dev project
+# serves with permanent redirects to the same path on archmotive.pages.dev, so links shared under
+# the old name keep working. Production deploys now go to the archmotive project (ci.yml).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  redirect:
+    name: Point aftermerge.pages.dev at archmotive.pages.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the pinned Wrangler
+        run: npm ci --ignore-scripts
+
+      - name: Check the new address is live first
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://archmotive.pages.dev/)
+          if [ "$code" != "200" ]; then
+            echo "::error::https://archmotive.pages.dev/ answered $code. Deploy the renamed site before redirecting the old one."
+            exit 1
+          fi
+
+      - name: Build the redirect-only site
+        run: |
+          mkdir -p legacy
+          printf '/* https://archmotive.pages.dev/:splat 301\n' > legacy/_redirects
+          printf '/*\n  Strict-Transport-Security: max-age=31536000; includeSubDomains\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n' > legacy/_headers
+          printf '<!doctype html><meta charset="utf-8"><title>Archmotive</title><p>AfterMerge is now <a href="https://archmotive.pages.dev/">Archmotive</a>.</p>\n' > legacy/index.html
+
+      - name: Deploy to the old project
+        run: npx wrangler pages deploy legacy --project-name=aftermerge --branch=main --commit-dirty=true

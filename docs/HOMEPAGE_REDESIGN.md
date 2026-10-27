@@ -1,14 +1,14 @@
-# AfterMerge homepage redesign proposal
+# Archmotive homepage redesign proposal
 
 Reviewed: 27 October 2026. Status: proposed; application changes have not been implemented.
 
-Build the homepage around a three-dimensional incident story: requests enter a booking service, a business rule breaks, and a corrected version handles the same requests safely. Adapt the persistent scene and scroll chapters of the Calify reference to AfterMerge's actual learning loop: **Run → Read the evidence → Fix and compare**.
+Build the homepage around a three-dimensional incident story: requests enter a booking service, a business rule breaks, and a corrected version handles the same requests safely. Adapt the persistent scene and scroll chapters of the Calify reference to Archmotive's actual learning loop: **Run → Read the evidence → Fix and compare**.
 
 The homepage should make the product understandable within one screen and give visitors a short sample of the reasoning they will practise.
 
 ## Evidence and current implementation
 
-Inspected the local React source, deployed AfterMerge HTML and JavaScript, and the Calify reference's HTML, CSS and page JavaScript. Interactive browser rendering was unavailable in this session, so reference observations below describe implementation evidence, rather than a completed visual or device audit.
+Inspected the local React source, deployed Archmotive HTML and JavaScript, and the Calify reference's HTML, CSS and page JavaScript. Interactive browser rendering was unavailable in this session, so reference observations below describe implementation evidence, rather than a completed visual or device audit.
 
 | Finding | Implication for the redesign |
 | --- | --- |
@@ -29,7 +29,7 @@ The local production baseline passed `npm run build` (including TypeScript compi
 
 The [Calify reference](https://calify-ai.vercel.app/#ln-main) uses a wide editorial hero, a sticky visual on the right, three labelled chapters (Scan, Understand, Act), chapter buttons, a progress indicator, and a CSS poster while its client-loaded scene starts. Its styles use a light cream background, green accent, large typography, perspective, floating labels and depth effects. Its page script updates scroll-derived scene properties through `requestAnimationFrame` and observes sections with `IntersectionObserver`.
 
-For AfterMerge, use the persistent scene, clear chapter progression, layered labels and immediate fallback. Create original engineering objects and copy. Keep the opening journey concise, with normal browser scrolling and direct access to the first incident.
+For Archmotive, use the persistent scene, clear chapter progression, layered labels and immediate fallback. Create original engineering objects and copy. Keep the opening journey concise, with normal browser scrolling and direct access to the first incident.
 
 ## Proposed page and content
 

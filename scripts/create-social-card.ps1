@@ -14,7 +14,7 @@ $heading = New-Object System.Drawing.Font 'Arial',35,([System.Drawing.FontStyle]
 $serif = New-Object System.Drawing.Font 'Georgia',38,([System.Drawing.FontStyle]::Italic)
 $small = New-Object System.Drawing.Font 'Arial',17,([System.Drawing.FontStyle]::Regular)
 $graphics.FillRectangle($accent,60,58,10,31)
-$graphics.DrawString('AfterMerge.', $brand, $ink, 85, 51)
+$graphics.DrawString('Archmotive.', $brand, $ink, 85, 51)
 $graphics.DrawString('Practise the engineering', $heading, $ink, 55, 168)
 $graphics.DrawString('decisions your current job', $heading, $ink, 55, 225)
 $graphics.DrawString('never lets you make.', $serif, $accent, 55, 282)

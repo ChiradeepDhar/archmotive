@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-AfterMerge is pre-1.0 and ships from `main`. Only the latest commit on `main` (and the build deployed from it)
+Archmotive is pre-1.0 and ships from `main`. Only the latest commit on `main` (and the build deployed from it)
 receives security fixes.
 
 ## Reporting a vulnerability
@@ -77,7 +77,7 @@ Out of scope:
 | Premium and AI spend | Learners cannot grant themselves premium; each coach request reserves its worst-case cost atomically under per-user and global daily caps; only counts are stored. | `supabase/migrations/0003_premium_ai.sql`, `tests/db/premium-rls.test.ts` |
 | AI coach input handling | Origin allow-list, signed-in learners only, size limits, learner text delimited as data, plain-text rendering, exercise context loaded server-side. | `supabase/functions/coach`, `tests/app/coach-lib.test.ts` |
 | Supply chain | `npm ci --ignore-scripts`, lockfile, pinned Wrangler, GitHub Actions pinned to commit SHAs, Dependabot for npm and Actions. | `.github/` |
-| Continuous checks | Typecheck, 159 engine, judge, row-level security, sync, sign-in, replay and coach tests (plus 121 content validation tests in `aftermerge-content`), npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
+| Continuous checks | Typecheck, 200 engine, judge, row-level security, sync, sign-in, replay, analytics and coach tests (plus 121 content validation tests in `aftermerge-content`), npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
 | Deploy gate | Cloudflare deploys only after every CI check passes. | `.github/workflows/ci.yml` |
 | Row-level security | Every table owned per user; `anon` has no access; checkpoints and runs immutable; no TRUNCATE; size limits; tested in CI against real PostgreSQL, including a check that the tests catch a disabled or loosened policy. | `supabase/migrations/`, `tests/db/rls.test.ts` |
 | Sign-in | Google and GitHub OAuth only (email and password sign-in off), PKCE flow, minimal scopes (name and email; no repository, mail or file access). The dialog offers only providers Supabase reports as enabled. Identities with the same verified email link to one account. | `src/app/auth.ts`, `src/app/supabase.ts`, `docs/SUPABASE_SETUP.md` |
@@ -106,12 +106,12 @@ The runbook for when, not if, something goes wrong. Pre-decided so nothing is im
 | Threat | Containment action |
 | --- | --- |
 | Leaked `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard → My Profile → API Tokens → Roll; update the GitHub secret; check Pages deployments for anything unexpected and roll back. |
-| Malicious or broken deployment | Cloudflare dashboard → Workers & Pages → aftermerge → Deployments → roll back to the last good deployment. |
+| Malicious or broken deployment | Cloudflare dashboard → Workers & Pages → archmotive → Deployments → roll back to the last good deployment. |
 | Sandbox escape reported | Roll back to the deployment before the vulnerable change; if every version is affected, deploy a build with the Run buttons disabled, then patch and redeploy. |
 | Leaked Supabase secret or `service_role` key | Supabase → Project Settings → API Keys → rotate or revoke; update any GitHub secret that held it; review database logs. |
 | RLS bypass reported | Confirm with a second test account; add the failing case to `tests/db/rls.test.ts`; fix the policy in a new migration; apply it in the SQL editor; redeploy. |
 | Spam sign-ups | Tighten Supabase Auth rate limits; ban the user (`update auth.users set banned_until = 'infinity' where id = '<uuid>'`). |
-| Compromised GitHub OAuth app secret | GitHub → Developer settings → OAuth Apps → AfterMerge → generate a new secret, delete the old one; paste the new one into Supabase. |
+| Compromised GitHub OAuth app secret | GitHub → Developer settings → OAuth Apps → Archmotive → generate a new secret, delete the old one; paste the new one into Supabase. |
 | Database rows lost or corrupted | Restore from the last nightly encrypted dump (free tier has no managed backups). |
 | Leaked `CONTENT_DB_URL` | `alter role content_publisher with password '<new>'` in the SQL editor; update the secret in `aftermerge-content`. The role cannot read learner data or rewrite published revisions. |
 | Bad or malicious content published | Re-point `exercises.current_revision` to the last good revision (or set `published = false`); revert the commit in `aftermerge-content`. Earlier revisions are never deleted. |
@@ -140,7 +140,7 @@ Quarterly: pick one row from the containment table and time it. If it takes more
 - [x] CI: typecheck, tests, content validation, build; deploy only after green checks
 - [x] Security CI: npm audit, gitleaks, Semgrep, OWASP ZAP baseline
 - [x] Dependabot for npm and GitHub Actions; Actions pinned to SHAs
-- [x] Cloudflare secrets added and the first production deploy verified (2026-10-27, https://aftermerge.pages.dev)
+- [x] Cloudflare secrets added and the first production deploy verified (2026-10-27, https://archmotive.pages.dev)
 - [x] Dependabot alerts and security updates switched on in repository settings
 - [x] Row-level security migration and automated cross-user access tests (week 2)
 - [x] Supabase project created, migration applied, GitHub sign-in configured (`docs/SUPABASE_SETUP.md`)

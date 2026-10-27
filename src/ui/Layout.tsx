@@ -27,9 +27,9 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <header className="am-app-header">
       <div className="am-app-top">
-      <Link to="/" className="am-app-brand" aria-label="AfterMerge home">
+      <Link to="/" className="am-app-brand" aria-label="Archmotive home">
         <Logo />
-        <span>AfterMerge<span className="am-brand-dot">.</span></span>
+        <span>Archmotive<span className="am-brand-dot">.</span></span>
       </Link>
       <nav aria-label="Main" className="am-app-nav">
         <NavLink to="/app" className={navClass}>
@@ -61,7 +61,7 @@ export function StorageNotice() {
   if (persistent !== false) return null;
   return (
     <div role="alert" className="border-b border-warn/40 bg-warn-soft px-4 py-2 text-xs text-warn">
-      This browser is not letting AfterMerge store data. Your work lasts until you close this tab. Use Settings → Export to keep a copy.
+      This browser is not letting Archmotive store data. Your work lasts until you close this tab. Use Settings → Export to keep a copy.
     </div>
   );
 }
@@ -87,7 +87,7 @@ function Footer() {
   const { account } = useApp();
   return (
     <footer className="am-app-footer">
-      <span><strong>AfterMerge.</strong> A practice ground for engineering judgment.</span>
+      <span><strong>Archmotive.</strong> A practice ground for engineering judgment.</span>
       <span>{account?.expired ? "Your saved work stays on this device while you reconnect." : account ? "Your code and progress sync to your account." : "Your progress stays on this device until you sign in."}</span>
       <Link className="am-inline-link" to="/settings#visitor-privacy">Visitor privacy</Link>
     </footer>

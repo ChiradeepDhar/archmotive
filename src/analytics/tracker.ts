@@ -41,7 +41,7 @@ interface RouterSource {
 export function installVisitorAnalytics(router: RouterSource) {
   const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
   const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
-  const hosts = ((import.meta.env.VITE_ANALYTICS_HOSTS as string | undefined) || 'aftermerge.pages.dev').split(',').map((s) => s.trim());
+  const hosts = ((import.meta.env.VITE_ANALYTICS_HOSTS as string | undefined) || 'archmotive.pages.dev').split(',').map((s) => s.trim());
   if (!analyticsConfigured() || !url || !key || urlProblem(url) || keyProblem(key) || !hosts.includes(location.hostname) || typeof crypto.randomUUID !== 'function') return () => {};
   let path = router.state.location.pathname;
   let pending: { event: string; page: string } | null = null;

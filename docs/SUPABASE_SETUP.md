@@ -1,6 +1,6 @@
 # Accounts and sync: Supabase setup
 
-AfterMerge works without accounts: everything stays in the browser. These steps switch on GitHub sign-in and cloud
+Archmotive works without accounts: everything stays in the browser. These steps switch on GitHub sign-in and cloud
 sync, on Supabase's free plan. About 20 minutes, once. Every step needs your own accounts, so they are yours to do.
 
 Free plan limits as checked on 2026-10-27: 500 MB database, 50,000 monthly active users, 5 GB egress a month, no
@@ -54,12 +54,12 @@ Check **Table Editor → exercises**: 21 rows, all published. See `docs/CONTENT_
 1. In Supabase: **Authentication → Sign In / Providers → GitHub**. Copy the **Callback URL** shown there; it looks
    like `https://<project-ref>.supabase.co/auth/v1/callback`.
 2. In GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App**.
-   - Application name: `AfterMerge`
-   - Homepage URL: `https://aftermerge.pages.dev`
+   - Application name: `Archmotive`
+   - Homepage URL: `https://archmotive.pages.dev`
    - Authorization callback URL: the Supabase callback URL from step 1
 3. **Register application**, then **Generate a new client secret**. Copy the Client ID and the secret.
 
-AfterMerge asks GitHub only for the user's identity and email; it requests no access to repositories.
+Archmotive asks GitHub only for the user's identity and email; it requests no access to repositories.
 
 ## 4. Switch on GitHub sign-in in Supabase
 
@@ -67,10 +67,10 @@ AfterMerge asks GitHub only for the user's identity and email; it requests no ac
 2. **Authentication → Sign In / Providers → Email**: switch it **off**. GitHub is the only way in, so there are no
    passwords to steal and no sign-up emails to abuse.
 3. **Authentication → URL Configuration**:
-   - Site URL: `https://aftermerge.pages.dev`
+   - Site URL: `https://archmotive.pages.dev`
    - Redirect URLs (add each):
-     - `https://aftermerge.pages.dev/auth/callback`
-     - `https://*.aftermerge.pages.dev/auth/callback` (preview deployments)
+     - `https://archmotive.pages.dev/auth/callback`
+     - `https://*.archmotive.pages.dev/auth/callback` (preview deployments)
      - `http://localhost:5173/auth/callback` (local development)
 4. **Authentication → Rate Limits**: tighten as below.
 
@@ -95,7 +95,7 @@ These are variables, not secrets, because both values are public by design.
 ## 6. Deploy and try it
 
 1. GitHub → **Actions → CI → Run workflow** on `main` (or push any commit).
-2. Open <https://aftermerge.pages.dev>, click **Sign in with GitHub**, approve, and you return signed in.
+2. Open <https://archmotive.pages.dev>, click **Sign in with GitHub**, approve, and you return signed in.
 3. If you had worked as a guest in that browser, a banner offers to move that work into your account. An existing
    account project is never overwritten: the guest code becomes a checkpoint instead.
 
@@ -108,13 +108,13 @@ as Google is enabled; no rebuild or deploy is needed. Google sign-in is free.
 
 1. <https://console.cloud.google.com/projectcreate>: create a project named `aftermerge` (no billing needed).
 2. **APIs & Services → OAuth consent screen** (Google Auth Platform → **Branding**):
-   - **App name** `AfterMerge`, **User support email** your address, **Audience: External**, your contact email.
+   - **App name** `Archmotive`, **User support email** your address, **Audience: External**, your contact email.
    - Don't upload a logo: a logo triggers Google's brand verification. Scopes: leave the defaults (`openid`,
      `email`, `profile`). These are not sensitive, so no verification is needed.
    - **Authorised domains**: `supabase.co` and `pages.dev`.
 3. **Clients → Create client** (or **Credentials → Create credentials → OAuth client ID**): type **Web
-   application**, name `AfterMerge web`.
-   - **Authorised JavaScript origins**: `https://aftermerge.pages.dev`
+   application**, name `Archmotive web`.
+   - **Authorised JavaScript origins**: `https://archmotive.pages.dev`
    - **Authorised redirect URIs**: the **Callback URL** shown in Supabase under **Authentication → Sign In /
      Providers → Google** (it looks like `https://<project-ref>.supabase.co/auth/v1/callback`).
    - **Create**, then copy the **Client ID** and **Client secret**. Keep the secret in your password manager.

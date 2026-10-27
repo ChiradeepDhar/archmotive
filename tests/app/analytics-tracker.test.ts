@@ -12,12 +12,12 @@ function install() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv('VITE_ANALYTICS_ENABLED', 'true');
-  vi.stubEnv('VITE_ANALYTICS_HOSTS', 'aftermerge.pages.dev');
+  vi.stubEnv('VITE_ANALYTICS_HOSTS', 'archmotive.pages.dev');
   vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'sb_publishable_test');
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } });
-  vi.stubGlobal('location', { hostname: 'aftermerge.pages.dev' });
+  vi.stubGlobal('location', { hostname: 'archmotive.pages.dev' });
   vi.stubGlobal('navigator', { onLine: true, doNotTrack: null });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout, setInterval, clearInterval }));
   doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
@@ -64,7 +64,7 @@ describe('visitor tracking lifecycle', () => {
     expect(fetch).not.toHaveBeenCalled();
     stop();
     vi.stubGlobal('navigator', { onLine: true, doNotTrack: null });
-    vi.stubGlobal('location', { hostname: 'branch.aftermerge.pages.dev' });
+    vi.stubGlobal('location', { hostname: 'branch.archmotive.pages.dev' });
     install();
     await vi.advanceTimersByTimeAsync(60000);
     expect(fetch).not.toHaveBeenCalled();

@@ -73,7 +73,7 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
   }, [run?.headline, shown?.trace.seed]);
   useEffect(() => () => abort.current?.abort(), []);
 
-  if (!cloud) return <p className="p-3 text-xs text-muted">The AI coach is part of the online version of AfterMerge.</p>;
+  if (!cloud) return <p className="p-3 text-xs text-muted">The AI coach is part of the online version of Archmotive.</p>;
   if (!signedIn)
     return (
       <div className="space-y-2 p-3 text-sm">
@@ -199,7 +199,7 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
         </div>
       )}
       <p className="text-[11px] text-muted">
-        The coach sends your code and this run to Anthropic to write its reply. AfterMerge keeps only how many replies you used.
+        The coach sends your code and this run to Anthropic to write its reply. Archmotive keeps only how many replies you used.
       </p>
     </div>
   );

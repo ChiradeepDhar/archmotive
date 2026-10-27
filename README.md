@@ -1,8 +1,8 @@
-# AfterMerge
+# Archmotive
 
 Practise the engineering decisions your current job never lets you make.
 
-AfterMerge is a browser-based practice environment for backend and full-stack engineers. You change a working
+Archmotive is a browser-based practice environment for backend and full-stack engineers. You change a working
 booking service, run it against scripted production situations (duplicate webhooks, out-of-order events,
 partial failures, stale caches, format migrations) and read evidence-backed results.
 
@@ -71,7 +71,7 @@ Exercises are authored in `aftermerge-content` (see its README). Run that reposi
 
 ## Deploy (Cloudflare Pages, free)
 
-Live at **https://aftermerge.pages.dev**. Every push to `main` that passes CI deploys there automatically; other
+Live at **https://archmotive.pages.dev**. Every push to `main` that passes CI deploys there automatically; other
 branches and pull requests get preview URLs. Setup, limits and recovery: `docs/FREE_DEPLOYMENT.md`.
 
 ## Known limitations

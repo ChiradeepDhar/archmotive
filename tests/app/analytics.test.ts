@@ -18,8 +18,8 @@ describe('visitor measurement boundaries', () => {
     expect(parseVisit({ visitor: id, event: id, page: '/', view: 'true' })).toBeNull();
   });
   it('allows exact production origins, excluding lookalikes and previews by default', () => {
-    expect(visitCors('https://aftermerge.pages.dev')).not.toBeNull();
-    for (const origin of [null, 'https://aftermerge.pages.dev.evil.test', 'http://aftermerge.pages.dev', 'http://localhost:5173', 'https://branch.aftermerge.pages.dev']) expect(visitCors(origin)).toBeNull();
+    expect(visitCors('https://archmotive.pages.dev')).not.toBeNull();
+    for (const origin of [null, 'https://archmotive.pages.dev.evil.test', 'http://archmotive.pages.dev', 'http://localhost:5173', 'https://branch.archmotive.pages.dev']) expect(visitCors(origin)).toBeNull();
   });
   it('respects privacy signals and fails closed when storage is blocked', () => {
     expect(privacySignal({ doNotTrack: '1' })).toBe(true);
@@ -47,7 +47,7 @@ describe('visitor measurement boundaries', () => {
 
 describe('visitor collector HTTP boundary', () => {
   const body = { visitor: id, event: id, page: '/', view: true };
-  const request = (value: unknown = body, origin = 'https://aftermerge.pages.dev') => new Request('https://example.supabase.co/functions/v1/visits', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  const request = (value: unknown = body, origin = 'https://archmotive.pages.dev') => new Request('https://example.supabase.co/functions/v1/visits', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   it('validates public requests before writing, and stores only a keyed hash', async () => {
     const record = vi.fn(async () => 'ok');
     const handler = createVisitsHandler({ enabled: true, secret: 's'.repeat(32), record });

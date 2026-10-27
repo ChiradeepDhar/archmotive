@@ -65,7 +65,7 @@ export default function CodeEditor({
       const file = model.uri.path.replace(/^\//, "");
       m.editor.setModelMarkers(
         model,
-        "aftermerge",
+        "archmotive",
         diagnostics
           .filter((d) => d.file === file && d.line)
           .map((d) => ({

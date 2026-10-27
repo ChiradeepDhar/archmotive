@@ -1,4 +1,4 @@
-// AfterMerge AI coach (premium), a Supabase Edge Function.
+// Archmotive AI coach (premium), a Supabase Edge Function.
 //
 // 1. Accepts only allowed browser origins and a signed-in learner's token.
 // 2. Loads the exercise (and, for reviews and editorials, the answer keys) from the database with the

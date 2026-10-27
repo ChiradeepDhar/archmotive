@@ -1,10 +1,10 @@
-# AfterMerge leaderboard proposal
+# Archmotive leaderboard proposal
 
 Status: product and engineering proposal. No public leaderboard, competitive timer, or score collection has been enabled by the UI refresh.
 
 ## Recommended first release
 
-Launch a **Weekly Incident Challenge** with **Concept Leagues**, supported by private personal bests. Add timed sprints after an authoritative timer and judge exist. This gives AfterMerge a distinctive competition around engineering judgment: preserving invariants when requests duplicate, events arrive late, dependencies fail, or cached information goes stale.
+Launch a **Weekly Incident Challenge** with **Concept Leagues**, supported by private personal bests. Add timed sprints after an authoritative timer and judge exist. This gives Archmotive a distinctive competition around engineering judgment: preserving invariants when requests duplicate, events arrive late, dependencies fail, or cached information goes stale.
 
 | Type | What users compete on | Ranking and format | Priority |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ Launch a **Weekly Incident Challenge** with **Concept Leagues**, supported by pr
 | Personal Bests | Improving one's own solutions and scenario coverage | Private comparison with previous runs; no public rank required | Early companion feature |
 | Small Cohort Board | A team or voluntary practice group tackling the same weekly challenge | Same published rules, weekly reset, with a view around one's own position | Later, when community size supports it |
 
-Topic-specific boards offer several routes to achievement, rather than making total XP the only public comparison. The recommendation is informed by educational leaderboard research exploring both overall and topic-level feedback; it is a design hypothesis for AfterMerge, not evidence of a guaranteed engagement increase. [Park and Kim, 2021](https://games.jmir.org/2021/2/e14746/)
+Topic-specific boards offer several routes to achievement, rather than making total XP the only public comparison. The recommendation is informed by educational leaderboard research exploring both overall and topic-level feedback; it is a design hypothesis for Archmotive, not evidence of a guaranteed engagement increase. [Park and Kim, 2021](https://games.jmir.org/2021/2/e14746/)
 
 ## Ranking rules
 

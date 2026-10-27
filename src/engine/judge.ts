@@ -124,7 +124,7 @@ export class Judge {
   static open(qjs: QuickJSWASMModule, code: ExerciseCode, limits: JudgeLimits = JUDGE_LIMITS): Judge {
     if (!Number.isInteger(code.judgeApi) || code.judgeApi < 1) throw new JudgeError("The exercise does not declare a judge API version.");
     if (code.judgeApi > JUDGE_API_VERSION)
-      throw new JudgeError("This exercise needs a newer version of AfterMerge. Reload the page to update.", "update");
+      throw new JudgeError("This exercise needs a newer version of Archmotive. Reload the page to update.", "update");
     const rt = qjs.newRuntime();
     rt.setMemoryLimit(limits.memoryBytes);
     rt.setMaxStackSize(limits.stackBytes);
@@ -135,11 +135,11 @@ export class Judge {
       return true;
     });
     try {
-      judge.exec(LOADER, "aftermerge:loader");
+      judge.exec(LOADER, "archmotive:loader");
       judge.exec(wrap(RUNTIME_MODULE, judgeRuntime()), RUNTIME_MODULE);
       for (const [name, source] of Object.entries(code.modules)) judge.exec(wrap(name, source), name);
       judge.exec(wrap(EXERCISE_MODULE, code.entry), EXERCISE_MODULE);
-      judge.exec(DRIVER, "aftermerge:driver");
+      judge.exec(DRIVER, "archmotive:driver");
     } catch (e) {
       judge.dispose();
       throw e;
@@ -183,12 +183,12 @@ export class Judge {
     try {
       return this.call(`${fn}(__t, __b)`);
     } finally {
-      this.exec("delete globalThis.__t; delete globalThis.__b;", "aftermerge:cleanup");
+      this.exec("delete globalThis.__t; delete globalThis.__b;", "archmotive:cleanup");
     }
   }
 
   private call(code: string): unknown {
-    return JSON.parse(String(this.exec(code, "aftermerge:call")));
+    return JSON.parse(String(this.exec(code, "archmotive:call")));
   }
 
   private exec(code: string, filename: string): unknown {

@@ -1,6 +1,6 @@
 # Application roles and permissions
 
-AfterMerge uses a central, server-managed role model. Analytics is the first protected feature.
+Archmotive uses a central, server-managed role model. Analytics is the first protected feature.
 
 | Role | Personal practice | Analytics navigation / button | Analytics page / report |
 | --- | --- | --- | --- |

@@ -132,7 +132,7 @@ export function SignInDialog() {
               <span aria-hidden="true" className="text-ok">
                 ✓
               </span>
-              {names} shares only your name and email. AfterMerge gets no access to your repositories, mail or files.
+              {names} shares only your name and email. Archmotive gets no access to your repositories, mail or files.
             </li>
           </ul>
         )}
