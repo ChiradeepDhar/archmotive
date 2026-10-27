@@ -4,10 +4,10 @@ import { CHAPTERS, CONCEPTS, missionById, TRACK } from "@/content";
 import { useApp } from "@/app/AppContext";
 import { MILESTONES, XP_RULES, currentChapter, dailyRecommendation, dateKey, isChapterUnlocked, observeConcepts, weekKeys } from "@/app/progress";
 import { db, type RunRec } from "@/app/store";
-import { Badge, Panel, StatusIcon, cx } from "@/ui/kit";
+import { Badge, Button, Panel, StatusIcon, cx } from "@/ui/kit";
 
 export function Dashboard() {
-  const { owner, progress, prefs, ready } = useApp();
+  const { owner, progress, prefs, ready, gated, account, openSignIn } = useApp();
   const [runs, setRuns] = useState<RunRec[] | null>(null);
   const [params] = useSearchParams();
   useEffect(() => {
@@ -29,6 +29,18 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-8">
+      {gated && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/40 bg-accent-soft p-4 text-sm">
+          <span className="min-w-0 flex-1">
+            {account?.expired
+              ? `Your session has ended. Sign in again as ${account.name} to run scenarios and sync your work.`
+              : "Browse the track and read any mission. Sign in with GitHub to run your code and keep your progress. It's free."}
+          </span>
+          <Button size="sm" variant="primary" onClick={() => openSignIn(account?.expired ? "expired" : "progress")}>
+            {account?.expired ? "Sign in again" : "Sign in with GitHub"}
+          </Button>
+        </div>
+      )}
       {params.get("stopped") && (
         <div role="status" className="rounded-lg border border-ok/40 bg-ok-soft p-4 text-sm text-ok">
           Good place to stop. Your code and notes are saved; the next situation will be waiting.

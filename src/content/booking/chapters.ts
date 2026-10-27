@@ -2,6 +2,7 @@
 // Tidewater Tours and everyone in it are fictional.
 import type { ScenarioDef } from "@/engine/scenario";
 import type { Chapter } from "../types";
+import { CHAPTER_CATALOG } from "../catalog";
 import {
   allAcknowledged,
   availabilityProbes,
@@ -666,12 +667,8 @@ const ch6Scenario: ScenarioDef = {
 export const CHAPTERS: Chapter[] = [
   {
     kind: "chapter",
-    number: 1,
-    id: "ch1",
-    title: "First launch",
-    focus: "Invariants, validation and state transitions",
+    ...CHAPTER_CATALOG[0],
     concepts: ["invariants", "state-machines"],
-    minutes: 15,
     incident:
       "Tidewater Tours launched online booking on Friday. On Saturday morning, six people arrived for a four-seat harbour cruise, each holding a confirmation. The code is yours now.",
     requirements: [
@@ -698,12 +695,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     kind: "chapter",
-    number: 2,
-    id: "ch2",
-    title: "Duplicate delivery",
-    focus: "Idempotency and duplicate side effects",
+    ...CHAPTER_CATALOG[1],
     concepts: ["idempotency"],
-    minutes: 15,
     incident:
       "Tidewater now takes payment through a provider that calls your webhook when a payment succeeds. A teammate wired it up and it worked in testing. This morning a customer forwarded three identical confirmation emails, and finance reports revenue that does not match the bank.",
     requirements: [
@@ -728,12 +721,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     kind: "chapter",
-    number: 3,
-    id: "ch3",
-    title: "Events out of order",
-    focus: "Ordering, state-machine correctness and reconciliation",
+    ...CHAPTER_CATALOG[2],
     concepts: ["ordering", "reconciliation", "state-machines"],
-    minutes: 20,
     incident:
       "Two complaints arrive in one morning. One customer paid on their second try and then got a 'your payment failed' email. Another cancelled a booking while their bank was slow, and the payment went through anyway. Nobody has refunded them.",
     requirements: [
@@ -757,12 +746,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     kind: "chapter",
-    number: 4,
-    id: "ch4",
-    title: "Partial failure",
-    focus: "Recovery, retry safety and compensating behaviour",
+    ...CHAPTER_CATALOG[3],
     concepts: ["retry-safety"],
-    minutes: 20,
     incident:
       "The email provider had a rough afternoon. Some customers who paid never got a confirmation. Others got two. The ledger had one timeout during the same window. Your duplicate handling from chapter 2 is about to meet its first retry.",
     requirements: [
@@ -786,12 +771,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     kind: "chapter",
-    number: 5,
-    id: "ch5",
-    title: "Stale information",
-    focus: "Cache invalidation and consistency",
+    ...CHAPTER_CATALOG[4],
     concepts: ["cache-consistency"],
-    minutes: 20,
     incident:
       "A newsletter sent traffic up tenfold. Priya on the web team cached the listing endpoint and the database recovered. Now customers report tours showing seats that are gone, and one tour showing 'sold out' after a cancellation.",
     requirements: [
@@ -816,12 +797,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     kind: "chapter",
-    number: 6,
-    id: "ch6",
-    title: "Product evolution",
-    focus: "Backward compatibility and migration strategy",
+    ...CHAPTER_CATALOG[5],
     concepts: ["compatibility"],
-    minutes: 25,
     incident:
       "The web team ships a new checkout that books by party (adults and children). Forty percent of bookings still come from the old mobile app, which sends seats and reads seats. The same week, the payment provider moves to a v2 event envelope and replays some recent events in both formats during the switch.",
     requirements: [

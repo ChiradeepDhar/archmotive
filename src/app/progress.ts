@@ -3,6 +3,8 @@ import { CHAPTERS, CONCEPTS, CONCEPT_IDS, DRILLS, type Chapter, type Drill, type
 import type { ConceptId } from "@/engine/scenario";
 import type { GradeResult } from "@/engine/grade";
 import type { ProgressRec, RunRec } from "./store";
+import { XP_RULES } from "./xp";
+export { XP_RULES } from "./xp";
 
 export const dateKey = (ms: number, timeZone: string) => {
   try {
@@ -20,12 +22,6 @@ export function weekKeys(key: string): string[] {
   return Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(y, m - 1, d - offset + i)).toISOString().slice(0, 10));
 }
 
-export const XP_RULES = [
-  { id: "chapter", label: "Complete a chapter", xp: 100 },
-  { id: "drill", label: "Complete a daily drill", xp: 40 },
-  { id: "fix", label: "First fix in a mission: a failing check now passes", xp: 10 },
-  { id: "robust", label: "Pass a chapter under five seed variations", xp: 25 },
-] as const;
 const xpFor = (id: (typeof XP_RULES)[number]["id"]) => XP_RULES.find((r) => r.id === id)!.xp;
 
 export const MILESTONES: Record<string, string> = {

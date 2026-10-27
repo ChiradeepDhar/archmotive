@@ -20,7 +20,7 @@ import { runMission } from "@/app/run";
 import { db, uid, workspaceKey, type CheckpointRec, type RunRec, type WorkspaceRec } from "@/app/store";
 import { Badge, Button, Kbd, cx } from "@/ui/kit";
 import { StorageNotice, ThemeToggle } from "@/ui/Layout";
-import { SyncBadge } from "@/ui/Account";
+import { MigrationBanner, SyncBadge } from "@/ui/Account";
 import { Logo } from "@/ui/kit";
 import { NotFound } from "./NotFound";
 import CodeEditor from "@/workspace/CodeEditor";
@@ -38,6 +38,7 @@ export default function Workspace() {
 }
 
 function Locked({ mission }: { mission: Mission }) {
+  const { gated, openSignIn } = useApp();
   const needs = mission.kind === "chapter" ? chapterByNumber(mission.number - 1) : chapterByNumber(mission.prerequisite);
   return (
     <div className="mx-auto max-w-xl p-10">
@@ -47,6 +48,14 @@ function Locked({ mission }: { mission: Mission }) {
       <p className="mt-4 text-sm text-muted">
         Opens after you complete chapter {needs?.number}: {needs?.title}. This keeps each situation building on code you have already written.
       </p>
+      {gated && (
+        <div className="mt-5 rounded-md border border-line bg-panel p-4 text-sm">
+          <p>Already completed it? Your progress is in your account.</p>
+          <Button size="sm" variant="primary" className="mt-3" onClick={() => openSignIn("progress")}>
+            Sign in to continue
+          </Button>
+        </div>
+      )}
       <Link to={needs ? `/m/${needs.id}` : "/app"} className="mt-5 inline-block text-sm text-accent underline">
         Go to chapter {needs?.number}
       </Link>
@@ -61,7 +70,7 @@ interface Shown {
 }
 
 function WorkspaceInner({ mission }: { mission: Mission }) {
-  const { owner, progress, setProgress, prefs, announce, ready } = useApp();
+  const { owner, progress, setProgress, prefs, announce, ready, requireSignIn } = useApp();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const mId = missionId(mission);
@@ -192,6 +201,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const doRun = useCallback(async () => {
     const w = wsRef.current;
     if (!w || running) return;
+    if (!requireSignIn("run")) return;
     await flush();
     setRunning("run");
     setRunnerError(null);
@@ -236,11 +246,12 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
       setRunning(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mission, running, wsKey, mId, owner, prefs.timeZone]);
+  }, [mission, running, wsKey, mId, owner, prefs.timeZone, requireSignIn]);
 
   const doStress = async () => {
     const w = wsRef.current;
     if (!w || running) return;
+    if (!requireSignIn("variations")) return;
     await flush();
     setRunning("stress");
     setRunnerError(null);
@@ -271,7 +282,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   };
 
   const restore = async (cp: CheckpointRec) => {
-    if (!ws) return;
+    if (!ws || !requireSignIn("restore")) return;
     await saveCheckpoint(`Before restoring "${cp.label}"`, true);
     update({ files: cp.files, activeFile: Object.keys(cp.files).sort()[0] });
     announce(`Restored "${cp.label}". Your previous code was saved as an automatic checkpoint.`);
@@ -279,7 +290,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
 
   const resettable = isChapter ? Object.keys(mission.newFiles) : Object.keys(ws?.files ?? {});
   const reset = async () => {
-    if (!ws) return;
+    if (!ws || !requireSignIn("reset")) return;
     await saveCheckpoint("Before reset", true);
     if (isChapter) update({ files: { ...ws.files, ...mission.newFiles } });
     else update({ files: { ...mission.starter }, activeFile: Object.keys(mission.starter).sort()[0] });
@@ -347,8 +358,8 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const saveText = { saved: "Saved on this device", unsaved: "Unsaved changes", saving: "Saving…", error: "Not saved — storage failed. Your draft is kept in this tab." }[saveState];
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+    <div className="flex h-screen min-w-0 flex-col overflow-x-hidden">
+      <header className="flex h-12 shrink-0 items-center gap-3 overflow-x-auto border-b border-line bg-panel px-3">
         <Link to="/app" className="flex items-center gap-2" aria-label="Back to dashboard">
           <Logo />
         </Link>
@@ -361,9 +372,9 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
         </span>
         <SyncBadge className="hidden lg:inline-flex" />
         {!isChapter && ws && <Badge>variation {ws.seed}</Badge>}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {cpLabel === null ? (
-            <Button size="sm" variant="ghost" onClick={() => setCpLabel(`Checkpoint ${checkpoints.filter((c) => !c.auto).length + 1}`)} disabled={!ws}>
+            <Button size="sm" variant="ghost" onClick={() => requireSignIn("checkpoint") && setCpLabel(`Checkpoint ${checkpoints.filter((c) => !c.auto).length + 1}`)} disabled={!ws}>
               Save checkpoint
             </Button>
           ) : (
@@ -397,6 +408,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
         </div>
       </header>
       <StorageNotice />
+      <MigrationBanner />
       <div className="border-b border-line bg-warn-soft px-3 py-1.5 text-xs text-warn lg:hidden">Editing is designed for screens at least 1024 px wide. You can read the brief and results here.</div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -412,7 +424,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
               checkpoints={checkpoints}
               runs={runs}
               onRestore={restore}
-              onCompare={(cp) => setCompare({ before: { label: cp.label, files: cp.files }, after: { label: "Current draft", files: ws!.files } })}
+              onCompare={(cp) => requireSignIn("compare") && setCompare({ before: { label: cp.label, files: cp.files }, after: { label: "Current draft", files: ws!.files } })}
               onOpenRun={async (r) => {
                 const { grade } = await import("@/engine/grade");
                 if (r.scenarioVersion !== mission.scenario.version) return announce("That run used an older scenario version and cannot be regraded.");
@@ -564,7 +576,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                               Next: chapter {nextChapter.number}, {nextChapter.title}
                             </Button>
                           )}
-                          <Button size="sm" onClick={() => setCpLabel(`${mission.title} — passing`)}>
+                          <Button size="sm" onClick={() => requireSignIn("checkpoint") && setCpLabel(`${mission.title} — passing`)}>
                             Save a checkpoint
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => navigate("/app?stopped=1")}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { MIGRATE_KEY, RETURN_KEY, safeReturnPath, session } from "@/app/auth";
 import { Logo } from "@/ui/kit";
 
 /** GitHub sends the browser back here; the Supabase client exchanges the one-time code for a session. */
@@ -12,13 +13,19 @@ export function AuthCallback() {
   const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
-    if (account) navigate("/app", { replace: true });
+    // An expired account is still "known" before the new session arrives; wait for a live one.
+    if (account && !account.expired) navigate(safeReturnPath(session.take(RETURN_KEY)), { replace: true });
   }, [account, navigate]);
 
   useEffect(() => {
     const t = window.setTimeout(() => setTimedOut(true), 12_000);
     return () => window.clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    // A declined or failed sign-in must not leave consent to move guest work behind for a later, different sign-in.
+    if (providerError || timedOut) session.take(MIGRATE_KEY);
+  }, [providerError, timedOut]);
 
   const failed = !cloud || providerError || timedOut;
   return (
@@ -42,8 +49,8 @@ export function AuthCallback() {
                 : "The sign-in took too long or the link expired."}{" "}
             Your work in this browser is unaffected.
           </p>
-          <Link to="/app" className="mt-4 inline-block text-sm text-accent underline">
-            Back to the dashboard
+          <Link to={safeReturnPath(session.get(RETURN_KEY))} className="mt-4 inline-block text-sm text-accent underline">
+            Back to where you were
           </Link>
         </div>
       )}

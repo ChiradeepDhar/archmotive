@@ -35,9 +35,17 @@ export function SyncBadge({ className }: { className?: string }) {
 }
 
 export function AccountButton() {
-  const { cloud, account, signIn, announce } = useApp();
+  const { cloud, account, signIn, announce, openSignIn } = useApp();
   const [busy, setBusy] = useState(false);
   if (!cloud) return null;
+  if (account?.expired) {
+    return (
+      <Button size="sm" variant="secondary" onClick={() => openSignIn("expired")} title={`Session ended for ${account.name}`}>
+        <span className="h-2 w-2 rounded-full bg-warn" aria-hidden="true" />
+        Sign in again
+      </Button>
+    );
+  }
   if (!account) {
     return (
       <Button
@@ -75,9 +83,19 @@ export function AccountButton() {
 
 /** Offered once after sign-in when this browser holds work from before signing in. */
 export function MigrationBanner() {
-  const { migration, migrateGuest, keepGuestSeparate, announce } = useApp();
+  const { migration, migrateGuest, keepGuestSeparate, announce, migrationNotice, dismissMigrationNotice } = useApp();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
+  if (migrationNotice) {
+    return (
+      <div role="status" className="border-b border-ok/40 bg-ok-soft px-4 py-2.5 text-sm text-ok">
+        <span className="font-medium">Signed in. Your work from this device is now in your account.</span> {migrationNotice.join(" ")}
+        <button className="ml-3 text-xs underline" onClick={dismissMigrationNotice}>
+          Dismiss
+        </button>
+      </div>
+    );
+  }
   if (done) {
     return (
       <div role="status" className="border-b border-ok/40 bg-ok-soft px-4 py-2.5 text-sm text-ok">

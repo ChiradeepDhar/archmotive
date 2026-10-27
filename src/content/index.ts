@@ -6,13 +6,7 @@ import type { Chapter, Drill, Mission } from "./types";
 export type { Chapter, Drill, Mission };
 export { CHAPTERS, DRILLS, chapterByNumber, drillById };
 
-export const TRACK = {
-  id: "booking",
-  title: "The Booking Service That Keeps Growing",
-  company: "Tidewater Tours",
-  summary:
-    "One small booking service, six production situations. Each chapter continues from the code you wrote in the last one.",
-};
+export { TRACK } from "./catalog";
 
 export const CONCEPTS: Record<ConceptId, { title: string; summary: string }> = {
   invariants: { title: "Invariants and validation", summary: "Rules the system keeps under every input." },

@@ -1,6 +1,6 @@
 // Pure merge rules used by guest-to-account migration and by cloud sync.
 // Nothing a learner earned is lost, and nothing is counted twice.
-import { XP_RULES } from "./progress";
+import { XP_RULES } from "./xp";
 import {
   localWorkspaceKey,
   remoteWorkspaceKey,
@@ -79,20 +79,39 @@ export interface MigrationPlan {
 const dateLabel = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /**
- * Moves guest work into an account without overwriting anything the account already has.
- * A guest workspace whose mission the account already has becomes a named checkpoint instead.
+ * Moves guest work into an account without losing anything on either side.
+ * - The account has worked on that mission (it has runs there): its code stays; the guest code becomes a checkpoint.
+ * - The account only has an untouched copy (opened, never run): the guest code takes its place and the
+ *   account's copy is kept as a checkpoint.
  */
 export function planGuestMigration(guest: OwnerData, account: OwnerData, accountOwner: string, now: number): MigrationPlan {
   const summary: string[] = [];
-  const taken = new Set(account.workspaces.map((w) => remoteWorkspaceKey(w.key)));
+  const existing = new Map(account.workspaces.map((w) => [remoteWorkspaceKey(w.key), w]));
+  const worked = new Set(account.runs.map((r) => remoteWorkspaceKey(r.workspaceKey)));
   const rekey = (key: string) => localWorkspaceKey(accountOwner, remoteWorkspaceKey(key));
 
   const workspaces: WorkspaceRec[] = [];
   const checkpoints: CheckpointRec[] = [];
   for (const w of guest.workspaces) {
     const target = rekey(w.key);
-    const name = remoteWorkspaceKey(w.key) === "project" ? "your project" : `the ${w.drillId ?? remoteWorkspaceKey(w.key)} drill`;
-    if (taken.has(remoteWorkspaceKey(w.key))) {
+    const remoteKey = remoteWorkspaceKey(w.key);
+    const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} drill`;
+    const current = existing.get(remoteKey);
+    if (current && !worked.has(remoteKey)) {
+      if (JSON.stringify(current.files) !== JSON.stringify(w.files)) {
+        checkpoints.push({
+          id: `cp_acct${now.toString(36)}${checkpoints.length}`,
+          owner: accountOwner,
+          workspaceKey: target,
+          label: "Account copy before moving your earlier work",
+          files: current.files,
+          auto: true,
+          createdAt: now,
+        });
+      }
+      workspaces.push({ ...w, owner: accountOwner, key: target, updatedAt: Math.max(w.updatedAt, current.updatedAt + 1, now) });
+      summary.push(`Moved ${name} into your account.`);
+    } else if (current) {
       checkpoints.push({
         id: `cp_guest${now.toString(36)}${checkpoints.length}`,
         owner: accountOwner,

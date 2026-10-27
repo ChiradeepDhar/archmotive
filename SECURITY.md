@@ -66,6 +66,8 @@ Out of scope:
 | Deploy gate | Cloudflare deploys only after every CI check passes. | `.github/workflows/ci.yml` |
 | Row-level security | Every table owned per user; `anon` has no access; checkpoints and runs immutable; no TRUNCATE; size limits; tested in CI against real PostgreSQL, including a check that the tests catch a disabled or loosened policy. | `supabase/migrations/`, `tests/db/rls.test.ts` |
 | Sign-in | GitHub OAuth only (email sign-in off), PKCE flow, no repository access requested. | `src/app/supabase.ts`, `docs/SUPABASE_SETUP.md` |
+| Sign-in gate | Running, saving and comparing ask for sign-in. This is a product rule, not a security boundary: code runs in the visitor's own browser, and cloud data is protected by row-level security. | `src/app/auth.ts`, `src/ui/SignInDialog.tsx` |
+| Post-sign-in redirect | Only same-app paths are accepted, so the callback cannot be used as an open redirect; tested against absolute, protocol-relative, backslash, `javascript:` and control-character inputs. | `src/app/auth.ts`, `tests/app/auth.test.ts` |
 | Key guard | The client refuses `service_role` and `sb_secret_` keys and non-Supabase URLs. | `src/app/supabase.ts`, `tests/app/supabase.test.ts` |
 | Account separation on shared devices | Local records are scoped by owner (`guest` or `u:<user id>`); guest writes are never uploaded; sign-out can remove the account's local copy. | `src/app/store.ts`, `tests/app/sync.test.ts` |
 | Account deletion | `delete_current_user()` is SECURITY DEFINER, scoped to `auth.uid()`, executable only by signed-in users, and cascades to all data. | `supabase/migrations/0001_learner_data.sql` |

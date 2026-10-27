@@ -36,6 +36,10 @@ Implemented and working:
   without overwriting it; account deletion. Row-level security is tested in CI against real PostgreSQL. Switched on
   once the Supabase project exists: `docs/SUPABASE_SETUP.md`.
 
+- **Sign-in gate.** Like LeetCode: anyone can read missions and edit code; running, variations, checkpoints, restore,
+  reset and comparisons open a sign-in dialog. After GitHub the learner returns to the same page and their draft moves
+  into the account. Handles declined sign-in, expired sessions, other tabs, offline and small screens.
+
 Not implemented yet (weeks 3 and 4 of the zero-cost plan): questions served from a database-backed registry, nightly
 backups and error reporting.
 
@@ -44,7 +48,7 @@ backups and error reporting.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # engine, content validation, row-level security, sync (285 tests)
+npm test           # engine, content validation, row-level security, sync, sign-in gate (297 tests)
 npm run typecheck
 npm run build      # production build in dist/
 npm run preview    # serves dist/ with the production security headers from public/_headers

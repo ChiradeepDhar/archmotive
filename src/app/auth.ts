@@ -1,0 +1,77 @@
+// Sign-in gate rules. Signed-out visitors may read missions and type code (like LeetCode);
+// running, saving and comparing need an account. This is a product rule, not a security
+// control: learner code runs in the visitor's own browser either way, and data in the cloud
+// is protected by row-level security on the server.
+
+export type GateReason = "run" | "variations" | "checkpoint" | "restore" | "reset" | "compare" | "progress" | "expired";
+
+export const GATE_COPY: Record<GateReason, { title: string; body: string }> = {
+  run: { title: "Sign in to run your code", body: "Running a scenario, and the results that come with it, needs a free account." },
+  variations: { title: "Sign in to try variations", body: "Seeded variations run your code several times; that needs a free account." },
+  checkpoint: { title: "Sign in to save checkpoints", body: "Checkpoints are kept with your account so you can return to them on any device." },
+  restore: { title: "Sign in to restore a checkpoint", body: "Restoring uses your saved history, which lives in your account." },
+  reset: { title: "Sign in to reset your code", body: "Resetting keeps a checkpoint of your current code first, which needs an account." },
+  compare: { title: "Sign in to compare versions", body: "Replay comparisons run two versions of your code; that needs a free account." },
+  progress: { title: "Sign in to keep your progress", body: "Your chapters, drills and history are saved to your account and sync across devices." },
+  expired: { title: "Your session has ended", body: "Sign in again to keep running scenarios and syncing. Your work is still on this device." },
+};
+
+export interface GateState {
+  /** Accounts are configured for this deployment. Without them the app runs local-only and nothing is gated. */
+  cloud: boolean;
+  signedIn: boolean;
+  expired: boolean;
+}
+
+export const needsSignIn = (s: GateState) => s.cloud && (!s.signedIn || s.expired);
+
+const FALLBACK = "/app";
+const BASE = "https://aftermerge.invalid";
+
+/**
+ * Where to send someone after sign-in. Only a path inside this app is accepted, so a crafted
+ * value cannot turn the callback into an open redirect.
+ */
+export function safeReturnPath(raw: string | null | undefined): string {
+  if (!raw || raw.length > 512) return FALLBACK;
+  // eslint-disable-next-line no-control-regex
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || /[\u0000-\u001f\u007f]/.test(raw)) return FALLBACK;
+  let url: URL;
+  try {
+    url = new URL(raw, BASE);
+  } catch {
+    return FALLBACK;
+  }
+  if (url.origin !== BASE || url.pathname.startsWith("/auth/")) return FALLBACK;
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export const RETURN_KEY = "am.returnTo";
+export const MIGRATE_KEY = "am.migrateAfterSignIn";
+export const LAST_ACCOUNT_KEY = "am.lastAccount";
+
+export const session = {
+  get(key: string): string | null {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      // Without session storage the user lands on the dashboard after sign-in instead.
+    }
+  },
+  take(key: string): string | null {
+    const v = session.get(key);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Nothing to clean up.
+    }
+    return v;
+  },
+};

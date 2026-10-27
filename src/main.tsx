@@ -7,23 +7,24 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { AppProvider } from "./app/AppContext";
 import { AppLayout } from "./ui/Layout";
 import { Landing } from "./pages/Landing";
-import { Dashboard } from "./pages/Dashboard";
-import { Practice } from "./pages/Practice";
-import { Settings } from "./pages/Settings";
 import { NotFound, RouteError } from "./pages/NotFound";
 import { AuthCallback } from "./pages/AuthCallback";
+import { GateBoundary } from "./ui/SignInDialog";
 
 const Workspace = lazy(() => import("./pages/Workspace"));
+const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
+const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
+const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 
 function Loading() {
-  return <div className="p-8 text-sm text-muted">Loading workspace…</div>;
+  return <div className="p-8 text-sm text-muted" role="status">Loading…</div>;
 }
 
 const router = createBrowserRouter([
   { path: "/", element: <Landing />, errorElement: <RouteError /> },
   { path: "/auth/callback", element: <AuthCallback />, errorElement: <RouteError /> },
   {
-    element: <AppLayout />,
+    element: <Suspense fallback={<Loading />}><AppLayout /></Suspense>,
     errorElement: <RouteError />,
     children: [
       { path: "/app", element: <Dashboard /> },
@@ -46,7 +47,9 @@ const router = createBrowserRouter([
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppProvider>
-      <RouterProvider router={router} />
+      <GateBoundary>
+        <RouterProvider router={router} />
+      </GateBoundary>
     </AppProvider>
   </StrictMode>,
 );

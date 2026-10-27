@@ -80,8 +80,13 @@ describe("planGuestMigration", () => {
     expect(plan.progress.chapters[1].status).toBe("completed");
   });
 
-  it("never overwrites a project the account already has; saves guest code as a checkpoint", () => {
-    const account: OwnerData = { workspaces: [ws(ACC, "project", "account code")], checkpoints: [], runs: [], progress: emptyProgress(ACC) };
+  it("never overwrites a project the account has worked on; saves guest code as a checkpoint", () => {
+    const account: OwnerData = {
+      workspaces: [ws(ACC, "project", "account code")],
+      checkpoints: [],
+      runs: [{ ...guest.runs[0], id: "run_acct0001", owner: ACC, workspaceKey: `${ACC}|project` }],
+      progress: emptyProgress(ACC),
+    };
     const plan = planGuestMigration(guest, account, ACC, T);
     expect(plan.workspaces.some((w) => w.key === `${ACC}|project`)).toBe(false);
     const saved = plan.checkpoints.find((c) => c.label.startsWith("Work from before signing in"));
@@ -90,5 +95,16 @@ describe("planGuestMigration", () => {
     expect(saved?.id).toMatch(/^cp_[a-z0-9]{6,40}$/);
     expect(plan.workspaces.map((w) => w.key)).toEqual([`${ACC}|drill:webhook-storm`]);
     expect(plan.summary.join(" ")).toMatch(/saved as a checkpoint/);
+  });
+
+  it("replaces an untouched account copy with the guest draft, keeping the copy as a checkpoint", () => {
+    // Opening a mission while signed in creates a starter workspace; it has no runs.
+    const account: OwnerData = { workspaces: [ws(ACC, "project", "starter code", T + 5)], checkpoints: [], runs: [], progress: emptyProgress(ACC) };
+    const plan = planGuestMigration(guest, account, ACC, T);
+    const project = plan.workspaces.find((w) => w.key === `${ACC}|project`);
+    expect(project?.files["src/reservations.js"]).toBe("guest code");
+    expect(project!.updatedAt).toBeGreaterThan(T + 5); // newer than the copy, so sync keeps it
+    const kept = plan.checkpoints.find((c) => c.label === "Account copy before moving your earlier work");
+    expect(kept?.files["src/reservations.js"]).toBe("starter code");
   });
 });
