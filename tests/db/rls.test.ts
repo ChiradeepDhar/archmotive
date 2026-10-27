@@ -1,38 +1,14 @@
-// Row-level security, tested against real PostgreSQL (PGlite) with Supabase's roles,
-// default privileges and auth.uid() reproduced. Every attack here must fail.
-import { readFileSync, readdirSync } from "node:fs";
+// Row-level security on learner data, tested against real PostgreSQL. Every attack here must fail.
 import { beforeAll, describe, expect, it } from "vitest";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
+import { migratedDb, runAs } from "./harness";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 
 let db: PGlite;
 
-// Mirrors what Supabase provides before any project migration runs.
-const SUPABASE_BASELINE = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create table auth.users (id uuid primary key, email text);
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  grant usage on schema public, auth to anon, authenticated;
-  grant execute on function auth.uid() to anon, authenticated;
-  alter default privileges in schema public grant all on tables to anon, authenticated;
-  alter default privileges in schema public grant all on functions to anon, authenticated;
-`;
-
-async function as<T>(role: "anon" | "authenticated", uid: string | null, fn: () => Promise<T>): Promise<T> {
-  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid ?? ""]);
-  await db.exec(`set role ${role}`);
-  try {
-    return await fn();
-  } finally {
-    await db.exec("reset role");
-  }
-}
+const as = <T>(role: "anon" | "authenticated", uid: string | null, fn: () => Promise<T>) => runAs(db, role, uid, fn);
 
 const files = JSON.stringify({ "src/reservations.js": "export function reserve() {}" });
 const now = "2026-10-27T10:00:00Z";
@@ -44,12 +20,7 @@ async function seedWorkspace(uid: string) {
 }
 
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(SUPABASE_BASELINE);
-  const dir = new URL("../../supabase/migrations/", import.meta.url);
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(new URL(f, dir), "utf8"));
-  }
+  db = await migratedDb();
   await db.query(`insert into auth.users (id, email) values ($1, 'a@example.test'), ($2, 'b@example.test')`, [A, B]);
   await seedWorkspace(A);
   await seedWorkspace(B);
