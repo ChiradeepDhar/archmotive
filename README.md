@@ -49,8 +49,8 @@ Content authors: after changing a scenario, bump its `version` and run `npm run 
 
 ## Deploy (Cloudflare Pages, free)
 
-Pushes to `main` deploy automatically once `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set as GitHub
-Actions secrets. Other branches get preview URLs. Setup, limits and recovery: `docs/FREE_DEPLOYMENT.md`.
+Live at **https://aftermerge.pages.dev**. Every push to `main` that passes CI deploys there automatically; other
+branches and pull requests get preview URLs. Setup, limits and recovery: `docs/FREE_DEPLOYMENT.md`.
 
 ## Known limitations
 

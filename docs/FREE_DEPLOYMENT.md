@@ -18,6 +18,18 @@ Sources: [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platf
 are free and unlimited"), [Netlify credit-based plans](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/),
 [Vercel Hobby plan](https://vercel.com/docs/plans/hobby).
 
+## Live site
+
+Production: **https://aftermerge.pages.dev** (first deployed 2026-10-27 by CI run 40491700042).
+
+Verified on the live site after the first deploy:
+
+- `/`, `/m/ch3`, `/app` and `/practice` return 200 (single-page routing works on refresh).
+- All eight headers from `public/_headers` are served, including the Content-Security-Policy.
+- `/assets/*` is served with `Cache-Control: public, max-age=31536000, immutable`.
+- `http://` redirects to `https://`.
+- Chapter 1 runs end to end in the browser (QuickJS Worker under the live CSP), with no console errors.
+
 ## How deploys work
 
 1. Every push and pull request runs `.github/workflows/ci.yml`: typecheck, 242 engine and content tests, build.

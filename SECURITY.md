@@ -108,8 +108,8 @@ Quarterly: pick one row from the containment table and time it. If it takes more
 - [x] CI: typecheck, tests, content validation, build; deploy only after green checks
 - [x] Security CI: npm audit, gitleaks, Semgrep, OWASP ZAP baseline
 - [x] Dependabot for npm and GitHub Actions; Actions pinned to SHAs
-- [ ] Cloudflare secrets added and the first production deploy verified
-- [ ] Dependabot alerts and security updates switched on in repository settings
+- [x] Cloudflare secrets added and the first production deploy verified (2026-10-27, https://aftermerge.pages.dev)
+- [x] Dependabot alerts and security updates switched on in repository settings
 - [ ] Supabase project with row-level security and an automated cross-user access test (week 2)
 - [ ] Nightly encrypted database backup with a rehearsed restore (week 4)
 - [ ] Error reporting (Sentry free plan) (week 4)
