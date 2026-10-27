@@ -27,31 +27,30 @@ Implemented and working:
 - **Progression.** Visible XP rules, milestones, practice days and weekly goal (no streak resets), rule-based
   daily drill recommendations with stated reasons, and "observed in these scenarios" concept evidence.
 
-Not implemented yet (see `docs/ROADMAP.md` once written): Supabase sign-in, cloud sync and row-level security
-policies, guest-to-account migration, pilot analytics and the owner-only admin view.
+- **Delivery and security (week 1 of the zero-cost plan).** CI on every push (typecheck, 242 tests, build), deploys
+  to Cloudflare Pages only after the checks pass, and a security workflow (npm audit, gitleaks, Semgrep, OWASP ZAP
+  baseline). Actions are pinned to commit SHAs; Dependabot covers npm and Actions. See `SECURITY.md`.
+
+Not implemented yet (weeks 2 to 4 of the zero-cost plan): Supabase sign-in, cloud sync and row-level security
+policies, guest-to-account migration, questions served from a database-backed registry, backups and error reporting.
 
 ## Develop
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # engine + content validation (229 tests)
+npm test           # engine boundaries + content validation (242 tests)
 npm run typecheck
 npm run build      # production build in dist/
+npm run preview    # serves dist/ with the production security headers from public/_headers
 ```
 
 Content authors: after changing a scenario, bump its `version` and run `npm run content:fingerprint`.
 
-## Deploy (Netlify free plan)
+## Deploy (Cloudflare Pages, free)
 
-`netlify.toml` builds with `npm run build`, publishes `dist/`, rewrites client routes to `index.html` and sets a
-Content-Security-Policy that allows QuickJS to compile WebAssembly.
-
-```bash
-npx netlify-cli login
-npx netlify-cli deploy --build            # draft URL to check first
-npx netlify-cli deploy --build --prod     # publish to the site's netlify.app address
-```
+Pushes to `main` deploy automatically once `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set as GitHub
+Actions secrets. Other branches get preview URLs. Setup, limits and recovery: `docs/FREE_DEPLOYMENT.md`.
 
 ## Known limitations
 

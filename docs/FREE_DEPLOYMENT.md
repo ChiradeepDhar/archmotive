@@ -1,60 +1,68 @@
-# Free deployment (Netlify)
+# Free deployment
 
-Checked on 2026-10-27 against Netlify's pages. Re-check before relying on these numbers.
+AfterMerge runs at $0 a month until revenue justifies paid services. The full plan, including when to start paying,
+is in the "Zero-cost launch plan" tab of the architecture doc. This file covers hosting and the deploy pipeline.
 
-## What the Free plan allows
+Checked on 2026-10-27 against the providers' pages. Re-check before relying on these numbers.
 
-- Commercial projects are allowed on Free ("you can deploy commercial projects, personal sites…").
-- New accounts use credit-based pricing: **300 credits per month**, a hard limit, no recharge, never charged.
-- Credit costs relevant to AfterMerge (static site, no functions):
-  - Production deploy: 15 credits each. Draft deploys, deploy previews, branch deploys and failed deploys are not metered.
-  - Web bandwidth: 20 credits per GB.
-  - Web requests: 2 credits per 10,000.
-- When a free site exceeds its limits it is suspended for the rest of the calendar month unless the account upgrades.
-  The site does not start charging automatically.
+## Why Cloudflare Pages
 
-### Rough budget for the pilot
+| Host | Free plan, as checked | Fit |
+| --- | --- | --- |
+| Cloudflare Pages | Static requests free and unlimited; 500 builds a month; 20,000 files; 25 MiB per file; free SSL, CDN and DDoS protection | Primary host |
+| Netlify | 300 credits a month; each production deploy costs 15; bandwidth 20 credits per GB | Works (`netlify.toml` kept), but deploys eat the allowance |
+| Vercel Hobby | Non-commercial use only | Not usable for this product |
 
-A first workspace visit downloads about 1.2 MB compressed (app shell, Monaco, QuickJS). Later visits are mostly
-cached (`/assets/*` is immutable). With four production deploys a month (60 credits), the remaining 240 credits
-cover roughly 12 GB of bandwidth, on the order of several thousand first-time workspace visits. Use draft deploys
-for testing; they are free.
+Sources: [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/),
+[Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) ("Requests to static assets
+are free and unlimited"), [Netlify credit-based plans](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/),
+[Vercel Hobby plan](https://vercel.com/docs/plans/hobby).
 
-## First deployment (2026-10-27)
+## How deploys work
 
-The first build was published with an anonymous, claimable deploy:
+1. Every push and pull request runs `.github/workflows/ci.yml`: typecheck, 242 engine and content tests, build.
+2. Only if all of that passes, the `deploy` job publishes the same build with Wrangler (pinned in `package-lock.json`):
+   - a push to `main` updates production at `https://aftermerge.pages.dev` (or the name Cloudflare assigns if that is
+     taken);
+   - any other branch or pull request gets its own preview URL.
+3. Security headers come from `public/_headers`, which Cloudflare Pages, Netlify and `vite preview` all read.
+4. Single-page routes (`/app`, `/m/ch3`) work on refresh because Cloudflare Pages serves `index.html` for unknown paths
+   when the site has no `404.html`.
 
-```bash
-npx netlify-cli deploy --allow-anonymous --dir dist --no-build --prod
-```
+Until the two secrets below exist, the deploy job prints a notice and skips; CI still passes.
 
-Anonymous sites are password-protected and must be claimed into a Netlify account within 60 minutes, otherwise
-Netlify removes them. The claim link is printed by the command.
+## One-time setup (you, about 10 minutes)
 
-## Normal deployments (after claiming or with your own account)
+These steps need your own accounts, so they are yours to do.
 
-```bash
-npx netlify-cli login                    # opens Netlify in your browser to authorise the CLI
-npx netlify-cli link                     # link this folder to the claimed site
-npx netlify-cli deploy --build            # free draft deploy: check the draft URL
-npx netlify-cli deploy --build --prod    # 15 credits: publish to the live address
-```
+1. **Cloudflare account.** Sign up at <https://dash.cloudflare.com/sign-up> (free plan).
+2. **Account ID.** Dashboard → Workers & Pages → the Account ID shown in the right-hand panel. Copy it.
+3. **API token.** My Profile → API Tokens → Create Token → Custom token:
+   - Permissions: **Account → Cloudflare Pages → Edit** (nothing else).
+   - Account resources: include only your account.
+   - Set an expiry (for example 1 year) and put a calendar reminder to roll it.
+4. **GitHub secrets.** In <https://github.com/ChiradeepDhar/aftermerge/settings/secrets/actions> add:
+   - `CLOUDFLARE_API_TOKEN`: the token from step 3.
+   - `CLOUDFLARE_ACCOUNT_ID`: the ID from step 2.
+5. **First deploy.** GitHub → Actions → CI → Run workflow (on `main`). The deploy job creates the `aftermerge` Pages
+   project and prints the live URL.
 
-`netlify.toml` sets the build command, publishes `dist/`, rewrites client routes to `index.html`, and sends a
-Content-Security-Policy. `vite preview` reads the same policy, so `npm run build && npm run preview` reproduces it
-locally.
+Never paste the token into chat, an issue, a commit or a `.env` file that is committed.
 
-## Verified locally before deploying
+## After the first deploy
 
-- Production build served with the deployed CSP: QuickJS runner, Monaco editor and TypeScript Workers start;
-  chapter 1 runs and grades (2/6 checks on the starter code); no console errors.
-- Refreshing a deep link (`/m/ch3`) returns the app (SPA rewrite).
-
-Not yet verified on the live URL: headers and behaviour behind Netlify's password page, which is removed once the
-site is claimed.
+- Check the headers on the live site, for example with <https://securityheaders.com>.
+- Open `/m/ch1` directly and refresh, to confirm single-page routing.
+- Cloudflare dashboard → Workers & Pages → aftermerge → Settings: confirm the production branch is `main`.
 
 ## Recovery
 
-- Suspended for exceeding Free limits: the site returns next calendar month, or after upgrading.
-- Learner data is stored in each visitor's browser (IndexedDB), so hosting suspension does not delete progress.
-  Settings → Export gives visitors a JSON copy.
+- **Bad deploy:** Cloudflare dashboard → Workers & Pages → aftermerge → Deployments → roll back to the last good one.
+- **Leaked token:** roll it in Cloudflare (My Profile → API Tokens), update the GitHub secret, review recent deployments.
+- **Learner data:** stored in each visitor's browser (IndexedDB) until accounts arrive in week 2, so hosting problems do
+  not delete progress. Settings → Export gives visitors a JSON copy.
+
+## Earlier experiment
+
+On 2026-10-27 the first build was also published as an anonymous, claimable Netlify site. Unclaimed anonymous sites are
+removed after 60 minutes; Cloudflare Pages replaces it as the host.
