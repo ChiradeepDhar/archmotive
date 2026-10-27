@@ -1,0 +1,15 @@
+# Optional Netlify configuration. Cloudflare Pages is the primary host (docs/FREE_DEPLOYMENT.md).
+# Security headers live in public/_headers, which Netlify also reads.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Client-side routes (/app, /m/ch1, ...) must load index.html on refresh.
+# Cloudflare Pages does this automatically for single-page apps.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

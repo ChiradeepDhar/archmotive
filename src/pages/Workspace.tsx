@@ -1,0 +1,607 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { RunnerUnavailableError } from "@/engine/client";
+import { HANDLER_FILES } from "@/engine/contract";
+import type { GradeResult } from "@/engine/grade";
+import type { ProjectFiles, RunTrace } from "@/engine/types";
+import { CHAPTERS, chapterByNumber, missionById, missionId, type Mission } from "@/content";
+import { useApp } from "@/app/AppContext";
+import {
+  applyRobust,
+  applyRun,
+  dailySeed,
+  dateKey,
+  isChapterUnlocked,
+  isDrillUnlocked,
+  observeConcepts,
+  type Celebration,
+} from "@/app/progress";
+import { runMission } from "@/app/run";
+import { db, uid, workspaceKey, type CheckpointRec, type RunRec, type WorkspaceRec } from "@/app/store";
+import { Badge, Button, Kbd, cx } from "@/ui/kit";
+import { StorageNotice, ThemeToggle } from "@/ui/Layout";
+import { Logo } from "@/ui/kit";
+import { NotFound } from "./NotFound";
+import CodeEditor from "@/workspace/CodeEditor";
+import { Brief, type BriefTab } from "@/workspace/Brief";
+import { Results, type ResultTab } from "@/workspace/Results";
+import { Compare } from "@/workspace/Compare";
+
+const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
+
+export default function Workspace() {
+  const { missionId: id = "" } = useParams();
+  const mission = missionById(id);
+  if (!mission) return <NotFound />;
+  return <WorkspaceInner key={id} mission={mission} />;
+}
+
+function Locked({ mission }: { mission: Mission }) {
+  const needs = mission.kind === "chapter" ? chapterByNumber(mission.number - 1) : chapterByNumber(mission.prerequisite);
+  return (
+    <div className="mx-auto max-w-xl p-10">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{mission.kind === "chapter" ? `Chapter ${mission.number}` : "Daily drill"}</p>
+      <h1 className="mt-1 text-2xl font-semibold">{mission.title}</h1>
+      <p className="mt-3 text-sm">{mission.kind === "chapter" ? mission.preview : mission.incident}</p>
+      <p className="mt-4 text-sm text-muted">
+        Opens after you complete chapter {needs?.number}: {needs?.title}. This keeps each situation building on code you have already written.
+      </p>
+      <Link to={needs ? `/m/${needs.id}` : "/app"} className="mt-5 inline-block text-sm text-accent underline">
+        Go to chapter {needs?.number}
+      </Link>
+    </div>
+  );
+}
+
+interface Shown {
+  trace: RunTrace;
+  result: GradeResult;
+  fromHistory?: number;
+}
+
+function WorkspaceInner({ mission }: { mission: Mission }) {
+  const { owner, progress, setProgress, prefs, announce, ready } = useApp();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const mId = missionId(mission);
+  const isChapter = mission.kind === "chapter";
+  const unlocked = isChapter ? isChapterUnlocked(progress, mission.number) : isDrillUnlocked(progress, mission);
+  const wsKey = isChapter ? workspaceKey(owner, "project") : workspaceKey(owner, "drill", mission.id);
+  const dark = document.documentElement.dataset.theme === "dark";
+
+  const [ws, setWs] = useState<WorkspaceRec | null>(null);
+  const wsRef = useRef<WorkspaceRec | null>(null);
+  wsRef.current = ws;
+  const [addedNote, setAddedNote] = useState<string>();
+  const [saveState, setSaveState] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
+  const [running, setRunning] = useState<false | "run" | "stress">(false);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [runnerError, setRunnerError] = useState<string | null>(null);
+  const [celebrations, setCelebrations] = useState<Celebration[]>([]);
+  const [stress, setStress] = useState<{ passed: number; total: number; failedSeeds: number[] } | null>(null);
+  const [checkpoints, setCheckpoints] = useState<CheckpointRec[]>([]);
+  const [runs, setRuns] = useState<RunRec[]>([]);
+  const [allRuns, setAllRuns] = useState<RunRec[]>([]);
+  const [briefTab, setBriefTab] = useState<BriefTab>("brief");
+  const [resultTab, setResultTab] = useState<ResultTab>("checks");
+  const [compare, setCompare] = useState<{ before: { label: string; files: ProjectFiles }; after: { label: string; files: ProjectFiles } } | null>(null);
+  const [cpLabel, setCpLabel] = useState<string | null>(null);
+  const [newFile, setNewFile] = useState<string | null>(null);
+  const [newFileError, setNewFileError] = useState<string | null>(null);
+  const [briefOpen, setBriefOpen] = useState(true);
+  const [split, setSplit] = useState(0.52);
+  const splitHost = useRef<HTMLDivElement>(null);
+  const sessionFirst = useRef<Map<string, string> | null>(null);
+
+  const refreshLists = useCallback(async () => {
+    const [cps, rs] = await Promise.all([db.checkpoints(wsKey), db.runs(wsKey)]);
+    setCheckpoints(cps);
+    setRuns(rs.filter((r) => r.missionId === mId));
+    setAllRuns(await db.allRuns(owner));
+  }, [wsKey, mId, owner]);
+
+  // Load or create the workspace. Chapters add their new files only when absent.
+  useEffect(() => {
+    if (!ready || !unlocked) return;
+    let live = true;
+    (async () => {
+      const now = Date.now();
+      let w = await db.getWorkspace(wsKey);
+      const seedParam = Number(params.get("seed"));
+      if (!w) {
+        w = {
+          key: wsKey,
+          owner,
+          kind: isChapter ? "project" : "drill",
+          drillId: isChapter ? undefined : mission.id,
+          files: isChapter ? {} : { ...mission.starter },
+          seed: isChapter ? 1 : seedParam || dailySeed(dateKey(now, prefs.timeZone), mission.id),
+          updatedAt: now,
+        };
+      } else if (!isChapter && seedParam && seedParam !== w.seed) {
+        w = { ...w, seed: seedParam };
+      }
+      if (isChapter) {
+        const offered = Object.keys(mission.newFiles);
+        const added = offered.filter((f) => !(f in w!.files));
+        if (added.length) {
+          w = { ...w, files: { ...w.files, ...Object.fromEntries(added.map((f) => [f, mission.newFiles[f]])) }, activeFile: added[0] };
+          if (mission.number > 1) setAddedNote(mission.newFilesNote ?? `Added ${added.join(", ")}.`);
+        } else if (offered.length && mission.number > 1) {
+          setAddedNote(`This chapter usually adds ${offered.join(", ")}. Your project already has it, so your version was kept.`);
+        }
+      }
+      if (!w.activeFile || !(w.activeFile in w.files)) w = { ...w, activeFile: Object.keys(w.files).sort()[0] };
+      await db.putWorkspace(w);
+      const p = await db.getProgress(owner);
+      const entry = isChapter ? p.chapters[mission.number] : p.drills[mission.id];
+      if (!entry) {
+        const next = structuredClone(p);
+        if (isChapter) next.chapters[mission.number] = { status: "in_progress", startedAt: now };
+        else next.drills[mission.id] = { status: "in_progress", startedAt: now };
+        await setProgress(next);
+      }
+      const rs = (await db.runs(wsKey)).filter((r) => r.missionId === mId);
+      if (!live) return;
+      setWs(w);
+      if (rs[0] && rs[0].scenarioVersion === mission.scenario.version) {
+        const { grade } = await import("@/engine/grade");
+        setShown({ trace: rs[0].trace, result: grade(mission.scenario, rs[0].trace), fromHistory: rs[0].createdAt });
+      }
+      refreshLists();
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, unlocked, wsKey]);
+
+  // Debounced draft save. The in-memory draft is the source of truth until the write succeeds.
+  useEffect(() => {
+    if (!ws || saveState !== "unsaved") return;
+    const t = window.setTimeout(async () => {
+      setSaveState("saving");
+      try {
+        await db.putWorkspace(ws);
+        setSaveState((s) => (s === "saving" ? "saved" : s));
+      } catch {
+        setSaveState("error");
+      }
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [ws, saveState]);
+
+  const update = (patch: Partial<WorkspaceRec>) => {
+    setWs((w) => (w ? { ...w, ...patch, updatedAt: Date.now() } : w));
+    setSaveState("unsaved");
+  };
+  const setFile = (path: string, value: string) => setWs((w) => (w ? { ...w, files: { ...w.files, [path]: value }, updatedAt: Date.now() } : w));
+
+  const flush = async () => {
+    if (!wsRef.current) return;
+    try {
+      await db.putWorkspace(wsRef.current);
+      setSaveState("saved");
+    } catch {
+      setSaveState("error");
+    }
+  };
+
+  const doRun = useCallback(async () => {
+    const w = wsRef.current;
+    if (!w || running) return;
+    await flush();
+    setRunning("run");
+    setRunnerError(null);
+    setStress(null);
+    setCompare(null);
+    try {
+      const [o] = await runMission(mission, w.files, [w.seed]);
+      const prev = (await db.runs(wsKey)).find((r) => r.missionId === mId);
+      const rec: RunRec = {
+        id: uid("run"),
+        owner,
+        workspaceKey: wsKey,
+        missionId: mId,
+        scenarioId: mission.scenario.id,
+        scenarioVersion: mission.scenario.version,
+        seed: w.seed,
+        runnerVersion: o.trace.runnerVersion,
+        createdAt: Date.now(),
+        verdict: o.result.verdict,
+        runStatus: o.result.runStatus,
+        passed: o.result.passed,
+        total: o.result.total,
+        checks: o.result.checks.map(({ id, status, concepts, title }) => ({ id, status, concepts, title })),
+        files: w.files,
+        trace: o.trace,
+      };
+      await db.putRun(rec);
+      const p = await db.getProgress(owner);
+      const applied = applyRun(p, mission, prev, o.result, rec.createdAt, prefs.timeZone);
+      await setProgress(applied.progress);
+      if (!sessionFirst.current) sessionFirst.current = new Map(o.result.checks.map((c) => [c.title, c.status]));
+      setShown({ trace: o.trace, result: o.result });
+      setCelebrations(applied.celebrations);
+      if (o.result.verdict === "error") setResultTab("checks");
+      const fix = applied.celebrations.find((c) => c.kind === "fix");
+      announce(`${o.result.headline}${fix && fix.kind === "fix" ? ` Fixed: ${fix.checks.join(", ")}.` : ""}`);
+      refreshLists();
+    } catch (e) {
+      setRunnerError(e instanceof RunnerUnavailableError ? e.message : `The runner failed unexpectedly: ${String(e)}. Your draft is safe.`);
+      announce("The run could not complete. Your draft is safe.");
+    } finally {
+      setRunning(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mission, running, wsKey, mId, owner, prefs.timeZone]);
+
+  const doStress = async () => {
+    const w = wsRef.current;
+    if (!w || running) return;
+    await flush();
+    setRunning("stress");
+    setRunnerError(null);
+    const seeds = isChapter ? [1, 2, 3, 4, 5] : [w.seed, w.seed + 101, w.seed + 202, w.seed + 303, w.seed + 404];
+    try {
+      const outs = await runMission(mission, w.files, seeds);
+      const failedSeeds = outs.filter((o) => o.result.verdict !== "passed").map((o) => o.trace.seed);
+      setStress({ passed: outs.length - failedSeeds.length, total: outs.length, failedSeeds });
+      const worst = outs.find((o) => o.result.verdict !== "passed");
+      if (worst) setShown({ trace: worst.trace, result: worst.result });
+      if (!failedSeeds.length && isChapter) {
+        const r = applyRobust(await db.getProgress(owner), mission, Date.now());
+        if (r.awarded) await setProgress(r.progress);
+      }
+      announce(`Passed ${outs.length - failedSeeds.length} of ${outs.length} variations.`);
+    } catch (e) {
+      setRunnerError(e instanceof RunnerUnavailableError ? e.message : String(e));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const saveCheckpoint = async (label: string, auto = false, files = wsRef.current?.files) => {
+    if (!files) return;
+    await db.putCheckpoint({ id: uid("cp"), owner, workspaceKey: wsKey, label, files, auto, missionId: mId, createdAt: Date.now() });
+    await refreshLists();
+    if (!auto) announce(`Checkpoint "${label}" saved.`);
+  };
+
+  const restore = async (cp: CheckpointRec) => {
+    if (!ws) return;
+    await saveCheckpoint(`Before restoring "${cp.label}"`, true);
+    update({ files: cp.files, activeFile: Object.keys(cp.files).sort()[0] });
+    announce(`Restored "${cp.label}". Your previous code was saved as an automatic checkpoint.`);
+  };
+
+  const resettable = isChapter ? Object.keys(mission.newFiles) : Object.keys(ws?.files ?? {});
+  const reset = async () => {
+    if (!ws) return;
+    await saveCheckpoint("Before reset", true);
+    if (isChapter) update({ files: { ...ws.files, ...mission.newFiles } });
+    else update({ files: { ...mission.starter }, activeFile: Object.keys(mission.starter).sort()[0] });
+    announce("Reset to the starting code. Your previous code was saved as an automatic checkpoint.");
+  };
+
+  const addFile = () => {
+    const name = (newFile ?? "").trim();
+    const path = name.startsWith("src/") ? name : `src/${name}`;
+    if (!FILE_RE.test(path)) return setNewFileError("Use a name like helpers.js or lib/keys.ts (letters, digits, - or _).");
+    if (ws && path in ws.files) return setNewFileError("That file already exists.");
+    update({ files: { ...ws!.files, [path]: `// ${path}\n` }, activeFile: path });
+    setNewFile(null);
+    setNewFileError(null);
+  };
+  const handlerFiles = new Set(Object.values(HANDLER_FILES));
+  const removeFile = async (path: string) => {
+    if (!ws || handlerFiles.has(path)) return;
+    await saveCheckpoint(`Before deleting ${path}`, true);
+    const files = { ...ws.files };
+    delete files[path];
+    update({ files, activeFile: Object.keys(files).sort()[0] });
+  };
+
+  // Resizable editor/results split, also adjustable with the keyboard.
+  const onSplitPointer = (e: React.PointerEvent) => {
+    const host = splitHost.current;
+    if (!host) return;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const r = host.getBoundingClientRect();
+      setSplit(Math.min(0.85, Math.max(0.2, (ev.clientY - r.top) / r.height)));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        doRun();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doRun]);
+
+  const completed = celebrations.find((c) => c.kind === "completed");
+  const fixes = celebrations.find((c) => c.kind === "fix");
+  const milestones = celebrations.filter((c) => c.kind === "milestone");
+  const nextChapter = isChapter ? chapterByNumber(mission.number + 1) : undefined;
+  const observations = useMemo(() => observeConcepts(allRuns), [allRuns]);
+
+  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
+  if (!unlocked) return <Locked mission={mission} />;
+
+  const files = ws ? Object.keys(ws.files).sort() : [];
+  const active = ws?.activeFile && ws.files[ws.activeFile] !== undefined ? ws.activeFile : files[0];
+  const title = isChapter ? `Chapter ${mission.number} of ${CHAPTERS.length}` : "Daily drill";
+  const saveText = { saved: "Saved on this device", unsaved: "Unsaved changes", saving: "Saving…", error: "Not saved — storage failed. Your draft is kept in this tab." }[saveState];
+
+  return (
+    <div className="flex h-screen flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+        <Link to="/app" className="flex items-center gap-2" aria-label="Back to dashboard">
+          <Logo />
+        </Link>
+        <div className="min-w-0">
+          <div className="truncate text-[11px] text-muted">{title}</div>
+          <h1 className="truncate text-sm font-semibold leading-tight">{mission.title}</h1>
+        </div>
+        <span className={cx("hidden text-[11px] md:inline", saveState === "error" ? "text-bad" : "text-muted")} aria-live="polite">
+          {saveText}
+        </span>
+        {!isChapter && ws && <Badge>variation {ws.seed}</Badge>}
+        <div className="ml-auto flex items-center gap-1.5">
+          {cpLabel === null ? (
+            <Button size="sm" variant="ghost" onClick={() => setCpLabel(`Checkpoint ${checkpoints.filter((c) => !c.auto).length + 1}`)} disabled={!ws}>
+              Save checkpoint
+            </Button>
+          ) : (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (cpLabel.trim()) saveCheckpoint(cpLabel.trim());
+                setCpLabel(null);
+              }}
+            >
+              <label className="sr-only" htmlFor="cp-label">
+                Checkpoint name
+              </label>
+              <input id="cp-label" autoFocus value={cpLabel} onChange={(e) => setCpLabel(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setCpLabel(null)} className="h-7 w-40 rounded border border-line bg-panel-2 px-2 text-xs" />
+              <Button size="sm" type="submit">
+                Save
+              </Button>
+            </form>
+          )}
+          <Button size="sm" variant="ghost" onClick={reset} disabled={!ws || resettable.length === 0} title={resettable.length ? "Restore the starting code (your current code is checkpointed first)" : "This chapter added no files. Restore a checkpoint instead."}>
+            Reset
+          </Button>
+          <Button size="sm" variant="secondary" onClick={doStress} disabled={!ws || !!running} title="Run five seeded variations of this scenario">
+            {running === "stress" ? "Running 5…" : "Try 5 variations"}
+          </Button>
+          <Button size="sm" variant="primary" onClick={doRun} disabled={!ws || !!running} aria-keyshortcuts="Control+Enter">
+            {running === "run" ? "Running…" : "Run scenario"} <Kbd>Ctrl ⏎</Kbd>
+          </Button>
+          <ThemeToggle />
+        </div>
+      </header>
+      <StorageNotice />
+      <div className="border-b border-line bg-warn-soft px-3 py-1.5 text-xs text-warn lg:hidden">Editing is designed for screens at least 1024 px wide. You can read the brief and results here.</div>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {briefOpen && (
+          <aside className="max-h-[45vh] shrink-0 border-b border-line bg-panel lg:max-h-none lg:w-[360px] lg:border-b-0 lg:border-r" aria-label="Mission brief">
+            <Brief
+              mission={mission}
+              tab={briefTab}
+              onTab={setBriefTab}
+              addedNote={addedNote}
+              note={ws?.note ?? ""}
+              onNote={(v) => update({ note: v })}
+              checkpoints={checkpoints}
+              runs={runs}
+              onRestore={restore}
+              onCompare={(cp) => setCompare({ before: { label: cp.label, files: cp.files }, after: { label: "Current draft", files: ws!.files } })}
+              onOpenRun={async (r) => {
+                const { grade } = await import("@/engine/grade");
+                if (r.scenarioVersion !== mission.scenario.version) return announce("That run used an older scenario version and cannot be regraded.");
+                setShown({ trace: r.trace, result: grade(mission.scenario, r.trace), fromHistory: r.createdAt });
+                setCompare(null);
+              }}
+            />
+          </aside>
+        )}
+
+        <div ref={splitHost} className="flex min-h-[520px] min-w-0 flex-1 flex-col">
+          <div style={{ height: `${split * 100}%` }} className="flex min-h-0 flex-col">
+            <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-panel px-2 py-1" role="tablist" aria-label="Project files">
+              <button className="mr-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel-2" onClick={() => setBriefOpen(!briefOpen)} aria-pressed={briefOpen} aria-label={briefOpen ? "Hide brief" : "Show brief"}>
+                {briefOpen ? "⟨" : "⟩"}
+              </button>
+              {files.map((f) => (
+                <span key={f} className={cx("group flex items-center rounded", f === active ? "bg-panel-2" : "")}>
+                  <button role="tab" aria-selected={f === active} onClick={() => update({ activeFile: f })} className={cx("px-2 py-0.5 font-mono text-xs", f === active ? "text-ink" : "text-muted hover:text-ink")}>
+                    {f.replace(/^src\//, "")}
+                  </button>
+                  {!handlerFiles.has(f) && (
+                    <button onClick={() => removeFile(f)} className="px-1 text-xs text-muted opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100" aria-label={`Delete ${f}`}>
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+              {newFile === null ? (
+                <button onClick={() => setNewFile("")} className="rounded px-2 py-0.5 text-xs text-muted hover:bg-panel-2 hover:text-ink">
+                  + file
+                </button>
+              ) : (
+                <form className="flex items-center gap-1" onSubmit={(e) => (e.preventDefault(), addFile())}>
+                  <label htmlFor="new-file" className="sr-only">
+                    New file name
+                  </label>
+                  <input id="new-file" autoFocus placeholder="helpers.js" value={newFile} onChange={(e) => (setNewFile(e.target.value), setNewFileError(null))} onKeyDown={(e) => e.key === "Escape" && setNewFile(null)} aria-invalid={!!newFileError} aria-describedby="new-file-error" className="h-6 w-32 rounded border border-line bg-panel-2 px-1.5 font-mono text-xs" />
+                  <Button size="sm" type="submit">
+                    Add
+                  </Button>
+                  {newFileError && (
+                    <span id="new-file-error" role="alert" className="text-[11px] text-bad">
+                      {newFileError}
+                    </span>
+                  )}
+                </form>
+              )}
+            </div>
+            <div className="min-h-0 flex-1">
+              {ws && active ? (
+                <CodeEditor
+                  path={active}
+                  value={ws.files[active]}
+                  onChange={(v) => {
+                    setFile(active, v);
+                    setSaveState("unsaved");
+                  }}
+                  dark={dark}
+                  diagnostics={shown?.trace.diagnostics ?? []}
+                  onRun={doRun}
+                />
+              ) : (
+                <div className="p-4 text-xs text-muted">Loading project…</div>
+              )}
+            </div>
+          </div>
+
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize editor and results"
+            aria-valuenow={Math.round(split * 100)}
+            aria-valuemin={20}
+            aria-valuemax={85}
+            tabIndex={0}
+            onPointerDown={onSplitPointer}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowUp") setSplit((s) => Math.max(0.2, s - 0.05));
+              if (e.key === "ArrowDown") setSplit((s) => Math.min(0.85, s + 0.05));
+            }}
+            className="h-1.5 shrink-0 cursor-row-resize border-y border-line bg-panel-2 hover:bg-accent-soft"
+          />
+
+          <div className="flex min-h-0 flex-1 flex-col bg-panel">
+            {compare ? (
+              <Compare mission={mission} seed={ws?.seed ?? 1} before={compare.before} after={compare.after} dark={dark} onClose={() => setCompare(null)} />
+            ) : (
+              <>
+                {runnerError && (
+                  <div role="alert" className="m-3 rounded-md border border-warn/40 bg-warn-soft p-2.5 text-xs text-warn">
+                    {runnerError}
+                  </div>
+                )}
+                {(fixes || completed || milestones.length > 0 || stress) && (
+                  <div className="space-y-2 border-b border-line p-3">
+                    {stress && (
+                      <div className={cx("rounded-md p-2.5 text-xs", stress.failedSeeds.length ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
+                        Passed {stress.passed} of {stress.total} seeded variations.
+                        {stress.failedSeeds.length ? ` Failing seeds: ${stress.failedSeeds.join(", ")}; the first failure is shown below.` : isChapter ? " Robust: +25 XP the first time." : ""}
+                      </div>
+                    )}
+                    {fixes && fixes.kind === "fix" && !completed && (
+                      <div className="am-pop rounded-md bg-ok-soft p-2.5 text-xs text-ok">
+                        <span className="font-semibold">Progress.</span> Now passing: {fixes.checks.join(", ")}.
+                      </div>
+                    )}
+                    {completed && completed.kind === "completed" && (
+                      <div className="am-pop rounded-md border border-ok/40 bg-ok-soft p-3 text-sm">
+                        <div className="font-semibold text-ok">
+                          {completed.anticipated ? "Your implementation already handled this situation." : `${isChapter ? "Chapter" : "Drill"} complete.`}
+                          {prefs.showXp && <span className="ml-2 text-xs font-normal">+{completed.xp} XP</span>}
+                        </div>
+                        <div className="mt-2 grid gap-3 text-xs text-ink md:grid-cols-3">
+                          <div>
+                            <div className="font-medium">What improved</div>
+                            <ul className="mt-0.5 list-disc pl-4 text-muted">
+                              {[...(sessionFirst.current ?? new Map())].filter(([, s]) => s !== "passed").map(([t]) => (
+                                <li key={t}>{t}</li>
+                              ))}
+                              {[...(sessionFirst.current ?? new Map())].every(([, s]) => s === "passed") && <li>Every check passed on your first run here.</li>}
+                            </ul>
+                          </div>
+                          <div>
+                            <div className="font-medium">Still uncertain</div>
+                            <ul className="mt-0.5 list-disc pl-4 text-muted">
+                              {mission.concepts
+                                .map((c) => observations.find((o) => o.concept === c)!)
+                                .filter((o) => o && o.passedIn.length <= 1)
+                                .map((o) => (
+                                  <li key={o.concept}>{o.title}: observed in one scenario so far.</li>
+                                ))}
+                              <li>{mission.scenario.limitations[0]}</li>
+                            </ul>
+                          </div>
+                          <div>
+                            <div className="font-medium">Takeaways</div>
+                            <ul className="mt-0.5 list-disc pl-4 text-muted">
+                              {mission.takeaways.map((t) => (
+                                <li key={t}>{t}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          {nextChapter && (
+                            <Button size="sm" variant="primary" onClick={() => navigate(`/m/${nextChapter.id}`)}>
+                              Next: chapter {nextChapter.number}, {nextChapter.title}
+                            </Button>
+                          )}
+                          <Button size="sm" onClick={() => setCpLabel(`${mission.title} — passing`)}>
+                            Save a checkpoint
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => navigate("/app?stopped=1")}>
+                            Stop here for today
+                          </Button>
+                        </div>
+                        {nextChapter && <p className="mt-2 text-xs text-muted">Coming up: {nextChapter.preview}</p>}
+                      </div>
+                    )}
+                    {milestones.map((m) => (
+                      <div key={m.kind === "milestone" ? m.id : ""} className="text-xs text-accent">
+                        Milestone: {m.kind === "milestone" ? m.label : ""}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {shown ? (
+                  <div className="min-h-0 flex-1">
+                    {shown.fromHistory && (
+                      <div className="border-b border-line px-3 py-1 text-[11px] text-muted">
+                        Showing your run from {new Date(shown.fromHistory).toLocaleString()}. Run again to see the current draft.
+                      </div>
+                    )}
+                    <Results trace={shown.trace} result={shown.result} tab={resultTab} onTab={setResultTab} coverage={mission.scenario.covers} limitations={mission.scenario.limitations} />
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted">
+                    <p>Run the scenario to see what this code does in production-like conditions.</p>
+                    <p className="text-xs">
+                      {mission.scenario.covers.length} situations · {mission.scenario.checks.length} checks · runs locally in your browser
+                    </p>
+                    <Button variant="primary" onClick={doRun} disabled={!ws || !!running}>
+                      {running ? "Running…" : "Run scenario"}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
