@@ -35,8 +35,7 @@ export function SyncBadge({ className }: { className?: string }) {
 }
 
 export function AccountButton() {
-  const { cloud, account, signIn, announce, openSignIn } = useApp();
-  const [busy, setBusy] = useState(false);
+  const { cloud, account, openSignIn } = useApp();
   if (!cloud) return null;
   if (account?.expired) {
     return (
@@ -47,22 +46,10 @@ export function AccountButton() {
     );
   }
   if (!account) {
+    // One place to choose a provider: the sign-in dialog.
     return (
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await signIn();
-          } catch (e) {
-            announce(`Sign-in could not start: ${e instanceof Error ? e.message : String(e)}`);
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? "Opening GitHub…" : "Sign in with GitHub"}
+      <Button size="sm" variant="secondary" onClick={() => openSignIn("progress")}>
+        Sign in
       </Button>
     );
   }

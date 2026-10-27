@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsSignIn, safeReturnPath } from "@/app/auth";
+import { enabledProviders, needsSignIn, providerNames, safeReturnPath } from "@/app/auth";
 
 describe("sign-in gate", () => {
   it("gates signed-out and expired users only when accounts are configured", () => {
@@ -30,5 +30,25 @@ describe("return path after sign-in", () => {
     ["oversized", `/${"a".repeat(600)}`],
   ])("falls back to the dashboard for %s", (_label, raw) => {
     expect(safeReturnPath(raw)).toBe("/app");
+  });
+});
+
+describe("sign-in providers", () => {
+  it("offers the providers switched on in Supabase, Google first", () => {
+    expect(enabledProviders({ external: { github: true, google: true, email: false } })).toEqual(["google", "github"]);
+    expect(enabledProviders({ external: { github: true, google: false } })).toEqual(["github"]);
+    expect(enabledProviders({ external: { google: true } })).toEqual(["google"]);
+  });
+
+  it("ignores providers the app does not support, and falls back to GitHub when settings are unknown", () => {
+    expect(enabledProviders({ external: { github: true, discord: true, google: "yes" } })).toEqual(["github"]);
+    expect(enabledProviders(null)).toEqual(["github"]);
+    expect(enabledProviders({ external: {} })).toEqual(["github"]);
+    expect(enabledProviders("not json")).toEqual(["github"]);
+  });
+
+  it("names providers for sentences", () => {
+    expect(providerNames(["google", "github"])).toBe("Google or GitHub");
+    expect(providerNames(["github"])).toBe("GitHub");
   });
 });

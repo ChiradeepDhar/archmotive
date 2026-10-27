@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { providerNames } from "@/app/auth";
 import { CHAPTER_CATALOG, DAILY_DRILL_COUNT, TRACK } from "@/content/catalog";
 import { Logo } from "@/ui/kit";
 import { ThemeToggle } from "@/ui/Layout";
@@ -58,10 +59,10 @@ function WorkspacePreview() {
 }
 
 export function Landing() {
-  const { cloud, account, progress } = useApp();
+  const { cloud, account, progress, providers } = useApp();
   const { journey, phase, selectPhase } = useIncidentStory();
   const signedIn = account && !account.expired;
-  const accountCopy = cloud ? "Read and edit freely. Sign in with GitHub to run." : "No account needed. Everything runs in your browser.";
+  const accountCopy = cloud ? `Read and edit freely. Sign in with ${providerNames(providers)} to run.` : "No account needed. Everything runs in your browser.";
 
   return <div className="am-landing" data-motion="full">
     <a href="#main" className="am-skip-link">Skip to content</a>
@@ -124,7 +125,7 @@ export function Landing() {
 
       <section id="pilot" className="am-pilot am-wrap" aria-labelledby="am-pilot-title"><div data-am-reveal><span className="am-eyebrow">EARLY DAYS. CLEAR EXPECTATIONS.</span><h2 id="am-pilot-title">A free pilot.<br /><em>Built for practice.</em></h2><p>We’re learning what helps engineers build better judgment. There is no paid plan yet.</p><span className="am-pilot-stamp"><i /> OPEN TO CURIOUS ENGINEERS</span></div><div className="am-faq">
         <details open><summary>What am I actually running?<span aria-hidden="true">+</span></summary><p>JavaScript runs in QuickJS inside your browser, against simulated database, cache, email and payment services. Handlers run sequentially; event order and dependency failures are modelled. This is a simulation, rather than a Node.js server, Docker container or live PostgreSQL database.</p></details>
-        <details><summary>Do I need an account?<span aria-hidden="true">+</span></summary><p>{cloud ? "You can read missions and edit code without an account. Running scenarios, saving checkpoints and comparing versions require a free GitHub sign-in. Your code and progress then sync to your account." : "This build runs locally without an account. Your code and progress are stored on this device; you can export a copy from Settings."}</p></details>
+        <details><summary>Do I need an account?<span aria-hidden="true">+</span></summary><p>{cloud ? "You can read missions and edit code without an account. Running scenarios, saving checkpoints and comparing versions require a free sign-in with " + providerNames(providers) + ". Your code and progress then sync to your account." : "This build runs locally without an account. Your code and progress are stored on this device; you can export a copy from Settings."}</p></details>
         <details><summary>Who is AfterMerge for?<span aria-hidden="true">+</span></summary><p>Backend and full-stack engineers who are comfortable reading JavaScript and want to practise validation, idempotency, event ordering, retries, cache consistency and compatibility.</p></details>
         <details><summary>What do the results mean?<span aria-hidden="true">+</span></summary><p>Results are learning records computed on your device from the simulated scenarios. They help you understand observed behavior and are not verified credentials.</p></details>
       </div></section>

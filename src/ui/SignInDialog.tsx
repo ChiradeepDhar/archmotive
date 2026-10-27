@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { GATE_COPY } from "@/app/auth";
+import { GATE_COPY, PROVIDER_LABEL, type AuthProvider } from "@/app/auth";
 import { useApp } from "@/app/AppContext";
 import { Button, Logo } from "./kit";
 
@@ -19,10 +19,10 @@ export function GateBoundary({ children }: { children: ReactNode }) {
 }
 
 export function SignInDialog() {
-  const { signInPrompt, closeSignIn, signIn, account } = useApp();
+  const { signInPrompt, closeSignIn, signIn, account, providers, lastProvider } = useApp();
   const panel = useRef<HTMLDivElement>(null);
   const restoreTo = useRef<Element | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<AuthProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
 
@@ -42,7 +42,7 @@ export function SignInDialog() {
     if (!signInPrompt) return;
     restoreTo.current = document.activeElement;
     setError(null);
-    setBusy(false);
+    setBusy(null);
     const t = window.setTimeout(() => panel.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus(), 0);
     return () => {
       window.clearTimeout(t);
@@ -54,6 +54,9 @@ export function SignInDialog() {
   if (!signInPrompt) return null;
   const copy = GATE_COPY[signInPrompt];
   const expired = signInPrompt === "expired" && account?.expired;
+  // The provider used last on this browser comes first, so signing in again is one click.
+  const ordered = lastProvider && providers.includes(lastProvider) ? [lastProvider, ...providers.filter((p) => p !== lastProvider)] : providers;
+  const names = ordered.map((p) => PROVIDER_LABEL[p]).join(" or ");
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -75,18 +78,18 @@ export function SignInDialog() {
     }
   };
 
-  const start = async () => {
+  const start = async (provider: AuthProvider) => {
     if (!navigator.onLine) {
       setOnline(false);
       return;
     }
-    setBusy(true);
+    setBusy(provider);
     setError(null);
     try {
-      await signIn({ moveGuestWork: true });
-      // The browser is now leaving for GitHub.
+      await signIn({ moveGuestWork: true, provider });
+      // The browser is now leaving for the provider's sign-in page.
     } catch (e) {
-      setBusy(false);
+      setBusy(null);
       setError(`Sign-in could not start: ${e instanceof Error ? e.message : String(e)}. Your work here is unaffected.`);
     }
   };
@@ -129,7 +132,7 @@ export function SignInDialog() {
               <span aria-hidden="true" className="text-ok">
                 ✓
               </span>
-              GitHub shares only your name and email. No access to your repositories.
+              {names} shares only your name and email. AfterMerge gets no access to your repositories, mail or files.
             </li>
           </ul>
         )}
@@ -144,12 +147,24 @@ export function SignInDialog() {
           </p>
         )}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="ghost" onClick={closeSignIn} disabled={busy}>
+          <Button variant="ghost" onClick={closeSignIn} disabled={!!busy}>
             Not now
           </Button>
-          <Button variant="primary" data-autofocus onClick={() => void start()} disabled={busy || !online}>
-            {busy ? "Opening GitHub…" : expired ? "Sign in again with GitHub" : "Continue with GitHub"}
-          </Button>
+          {ordered.map((provider, i) => (
+            <Button
+              key={provider}
+              variant={i === 0 ? "primary" : "secondary"}
+              {...(i === 0 ? { "data-autofocus": true } : {})}
+              onClick={() => void start(provider)}
+              disabled={!!busy || !online}
+            >
+              {busy === provider
+                ? `Opening ${PROVIDER_LABEL[provider]}…`
+                : expired && i === 0
+                  ? `Sign in again with ${PROVIDER_LABEL[provider]}`
+                  : `Continue with ${PROVIDER_LABEL[provider]}`}
+            </Button>
+          ))}
         </div>
         <p className="mt-4 text-[11px] text-muted">Reading missions and editing code never needs an account.</p>
       </div>

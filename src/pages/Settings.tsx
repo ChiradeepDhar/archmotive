@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppContext";
+import { providerNames } from "@/app/auth";
 import { db, emptyProgress } from "@/app/store";
 import { AccountButton, SyncBadge } from "@/ui/Account";
 import { Button, Panel } from "@/ui/kit";
@@ -17,7 +18,7 @@ const ZONES = (() => {
 })();
 
 function AccountPanel() {
-  const { cloud, account, sync, syncNow, signOut, deleteAccount, announce } = useApp();
+  const { cloud, account, sync, syncNow, signOut, deleteAccount, announce, providers } = useApp();
   const [removeLocal, setRemoveLocal] = useState(false);
   const [unsynced, setUnsynced] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,12 +37,12 @@ function AccountPanel() {
     return (
       <div className="space-y-3 text-sm">
         <p className="text-muted">
-          Sign in with GitHub to keep your code, checkpoints and progress in sync across devices. Work you have done here can move into
+          Sign in with {providerNames(providers)} to keep your code, checkpoints and progress in sync across devices. Work you have done here can move into
           your account when you sign in.
         </p>
         <AccountButton />
         <p className="text-xs text-muted">
-          Stored in your account: your GitHub user id, name and email (from GitHub), your code, notes, checkpoints, run summaries and
+          Stored in your account: your sign-in provider's user id, your name and email (from Google or GitHub), your code, notes, checkpoints, run summaries and
           progress. Full run details stay on the device that ran them. AfterMerge requests no access to your repositories.
         </p>
       </div>

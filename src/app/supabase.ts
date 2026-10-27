@@ -41,3 +41,16 @@ export function supabase(): SupabaseClient | null {
 }
 
 export const AUTH_CALLBACK_PATH = "/auth/callback";
+
+/** Supabase's public auth settings (which sign-in providers are on). Null when unknown. */
+export async function fetchAuthSettings(timeoutMs = 6000): Promise<unknown> {
+  if (!supabase()) return null;
+  const url = (import.meta.env.VITE_SUPABASE_URL as string).trim();
+  const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string).trim();
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, credentials: "omit", signal: AbortSignal.timeout(timeoutMs) });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}

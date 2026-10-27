@@ -47,6 +47,26 @@ export function safeReturnPath(raw: string | null | undefined): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/** Sign-in providers the app supports, in the order the sign-in dialog offers them. */
+export const AUTH_PROVIDERS = ["google", "github"] as const;
+export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
+export const PROVIDER_LABEL: Record<AuthProvider, string> = { google: "Google", github: "GitHub" };
+export const isAuthProvider = (v: unknown): v is AuthProvider => AUTH_PROVIDERS.includes(v as AuthProvider);
+
+/**
+ * The providers switched on in Supabase, from its public auth settings (`external`), in display
+ * order. Falls back to GitHub, the original provider, when the settings are unknown.
+ */
+export function enabledProviders(settings: unknown): AuthProvider[] {
+  const external = (settings as { external?: Record<string, unknown> } | null | undefined)?.external;
+  const on = AUTH_PROVIDERS.filter((p) => external?.[p] === true);
+  return on.length ? on : ["github"];
+}
+
+/** "Google or GitHub": the enabled providers, for sentences such as "Sign in with …". */
+export const providerNames = (providers: readonly AuthProvider[]) => providers.map((p) => PROVIDER_LABEL[p]).join(" or ");
+
+export const LAST_PROVIDER_KEY = "am.lastProvider";
 export const RETURN_KEY = "am.returnTo";
 export const MIGRATE_KEY = "am.migrateAfterSignIn";
 export const LAST_ACCOUNT_KEY = "am.lastAccount";

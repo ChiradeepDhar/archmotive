@@ -101,6 +101,31 @@ These are variables, not secrets, because both values are public by design.
 
 For local development, copy `.env.example` to `.env.local` and fill in the same two values.
 
+## 7. Add Google sign-in (optional)
+
+The sign-in dialog asks Supabase which providers are on, so the **Continue with Google** button appears as soon
+as Google is enabled; no rebuild or deploy is needed. Google sign-in is free.
+
+1. <https://console.cloud.google.com/projectcreate>: create a project named `aftermerge` (no billing needed).
+2. **APIs & Services → OAuth consent screen** (Google Auth Platform → **Branding**):
+   - **App name** `AfterMerge`, **User support email** your address, **Audience: External**, your contact email.
+   - Don't upload a logo: a logo triggers Google's brand verification. Scopes: leave the defaults (`openid`,
+     `email`, `profile`). These are not sensitive, so no verification is needed.
+   - **Authorised domains**: `supabase.co` and `pages.dev`.
+3. **Clients → Create client** (or **Credentials → Create credentials → OAuth client ID**): type **Web
+   application**, name `AfterMerge web`.
+   - **Authorised JavaScript origins**: `https://aftermerge.pages.dev`
+   - **Authorised redirect URIs**: the **Callback URL** shown in Supabase under **Authentication → Sign In /
+     Providers → Google** (it looks like `https://<project-ref>.supabase.co/auth/v1/callback`).
+   - **Create**, then copy the **Client ID** and **Client secret**. Keep the secret in your password manager.
+4. **Audience** (or **OAuth consent screen**): click **Publish app** so anyone can sign in, not only test users.
+5. Supabase: **Authentication → Sign In / Providers → Google**: enable it, paste the Client ID and Client secret,
+   **Save**. Leave **Skip nonce checks** off.
+
+**One person, one account.** Supabase links Google and GitHub sign-ins that share a verified email to the same
+user, so progress, Premium and the admin role carry over. Someone whose Google and GitHub emails differ gets two
+separate accounts.
+
 ## How sync behaves
 
 - Every change is saved in the browser first, then queued and uploaded. The queue survives reloads and offline periods.

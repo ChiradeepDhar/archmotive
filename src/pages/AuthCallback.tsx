@@ -4,7 +4,7 @@ import { useApp } from "@/app/AppContext";
 import { MIGRATE_KEY, RETURN_KEY, safeReturnPath, session } from "@/app/auth";
 import { Logo } from "@/ui/kit";
 
-/** GitHub sends the browser back here; the Supabase client exchanges the one-time code for a session. */
+/** The sign-in provider (Google or GitHub) sends the browser back here; the Supabase client exchanges the one-time code for a session. */
 export function AuthCallback() {
   const { account, cloud } = useApp();
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export function AuthCallback() {
         <>
           <h1 className="mt-4 text-xl font-semibold">Signing you in…</h1>
           <p className="mt-2 text-sm text-muted" role="status">
-            Finishing sign-in with GitHub. This takes a moment.
+            Finishing sign-in. This takes a moment.
           </p>
         </>
       ) : (
@@ -45,7 +45,7 @@ export function AuthCallback() {
             {!cloud
               ? "Accounts are not switched on for this deployment."
               : providerError
-                ? `GitHub or the sign-in service reported: ${providerError}`
+                ? `The sign-in provider reported: ${providerError}`
                 : "The sign-in took too long or the link expired."}{" "}
             Your work in this browser is unaffected.
           </p>
