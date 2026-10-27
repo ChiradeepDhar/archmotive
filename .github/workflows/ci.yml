@@ -48,6 +48,8 @@ jobs:
           # Empty values build a local-only app with accounts switched off.
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          VITE_ANALYTICS_ENABLED: ${{ vars.ANALYTICS_ENABLED }}
+          VITE_ANALYTICS_HOSTS: ${{ vars.ANALYTICS_HOSTS }}
 
       - name: Keep the build for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -98,6 +100,20 @@ jobs:
         run: |
           if ! npx wrangler pages project list | grep -q "$PAGES_PROJECT"; then
             npx wrangler pages project create "$PAGES_PROJECT" --production-branch=main
+          fi
+
+      # Exercises come from the content registry, not the bundle. Never replace production with a
+      # build that would open to an empty registry.
+      - name: Check the content registry has published exercises (production only)
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.BRANCH == 'main'
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          rows=$(curl -fsS "$SUPABASE_URL/rest/v1/exercises?select=id&published=eq.true&limit=1" -H "apikey: $SUPABASE_ANON_KEY" || echo "unreachable")
+          if [ "$rows" = "[]" ] || [ "$rows" = "unreachable" ]; then
+            echo "::error::The content registry has no published exercises (or could not be reached), so production was not deployed. Publish from aftermerge-content first, then re-run this workflow."
+            exit 1
           fi
 
       - name: Deploy (main = production, other branches = preview URL)

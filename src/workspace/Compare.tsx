@@ -5,6 +5,8 @@ import { RunnerUnavailableError } from "@/engine/client";
 import type { ProjectFiles, RunTrace } from "@/engine/types";
 import type { Mission } from "@/content";
 import { runMission, type RunOutcome } from "@/app/run";
+import { SystemReplay } from "./replay/SystemReplay";
+import { alignSteps } from "./replay/frames";
 import { Badge, Button, StatusIcon, Tabs } from "@/ui/kit";
 import { SourceDiff } from "./CodeEditor";
 
@@ -43,7 +45,8 @@ export function Compare({
 }) {
   const [res, setRes] = useState<{ a: RunOutcome; b: RunOutcome } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"behaviour" | "source">("behaviour");
+  const [tab, setTab] = useState<"behaviour" | "replay" | "source">("behaviour");
+  const [pos, setPos] = useState(0);
   const files = useMemo(() => [...new Set([...Object.keys(before.files), ...Object.keys(after.files)])].sort(), [before, after]);
   const changed = files.filter((f) => before.files[f] !== after.files[f]);
   const [file, setFile] = useState(changed[0] ?? files[0]);
@@ -66,6 +69,8 @@ export function Compare({
       .filter((d) => d.a !== d.b);
   }, [res]);
 
+  const aligned = useMemo(() => (res ? alignSteps(res.a.trace, res.b.trace) : []), [res]);
+
   const effects = useMemo(() => {
     if (!res) return [];
     const a = effectCounts(res.a.trace);
@@ -77,7 +82,7 @@ export function Compare({
     <div className="flex h-full min-h-0 flex-col" role="region" aria-label="Replay comparison">
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-3 py-2">
         <div className="text-sm font-medium">Replay comparison</div>
-        <Tabs label="Comparison view" value={tab} onChange={setTab} tabs={[{ id: "behaviour", label: "Behaviour" }, { id: "source", label: `Source (${changed.length} changed)` }]} />
+        <Tabs label="Comparison view" value={tab} onChange={setTab} tabs={[{ id: "behaviour", label: "Behaviour" }, { id: "replay", label: "Replay side by side" }, { id: "source", label: `Source (${changed.length} changed)` }]} />
         <span className="text-[11px] text-muted">
           Same scenario v{mission.scenario.version}, seed {seed}, runner and starting data for both.
         </span>
@@ -157,6 +162,26 @@ export function Compare({
                   ))}
                 </ul>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+      {tab === "replay" && (
+        <div className="min-h-0 flex-1 overflow-auto p-3">
+          {!res && !error && <p className="text-xs text-muted">Running both versions…</p>}
+          {res && (
+            <div className="grid gap-4 xl:grid-cols-2">
+              <SystemReplay compact title={before.label} trace={res.a.trace} result={res.a.result} metrics={res.a.metrics} built={res.a.built} index={pos} onIndex={setPos} />
+              <SystemReplay
+                compact
+                title={after.label}
+                trace={res.b.trace}
+                result={res.b.result}
+                metrics={res.b.metrics}
+                built={res.b.built}
+                index={aligned[pos] ?? 0}
+                onIndex={(i) => setPos(Math.max(0, aligned.findIndex((x) => x >= i)))}
+              />
             </div>
           )}
         </div>

@@ -1,4 +1,13 @@
-import { TraceView, buildScenario, describeRecord, type CheckEvidence, type ConceptId, type ScenarioDef } from "./scenario";
+import {
+  TraceView,
+  buildScenario,
+  describeRecord,
+  type CheckEval,
+  type CheckEvidence,
+  type ConceptId,
+  type ScenarioDef,
+  type ScenarioMeta,
+} from "./scenario";
 import type { BuiltScenario, RunStatus, RunTrace } from "./types";
 
 export interface CheckOutcome {
@@ -45,7 +54,26 @@ const RUN_STATUS_HEADLINE: Record<Exclude<RunStatus, "completed">, string> = {
 
 /** Evaluates a scenario's checks against raw observations. Pure: same trace, same grade. */
 export function grade(def: ScenarioDef, trace: RunTrace, built?: BuiltScenario): GradeResult {
-  const b = built ?? buildScenario(def, trace.seed);
+  return gradeWith(def, trace, () => {
+    const view = new TraceView(trace, built ?? buildScenario(def, trace.seed));
+    return def.checks.map((c) => {
+      try {
+        return c.evaluate(view);
+      } catch (e) {
+        return { passed: false, summary: checkFailure(e) };
+      }
+    });
+  });
+}
+
+export const CHECK_FAILURE_PREFIX = "The check could not interpret the responses: ";
+const checkFailure = (e: unknown) => CHECK_FAILURE_PREFIX + (e instanceof Error ? e.message : String(e));
+
+/**
+ * Assembles a grade from check results computed elsewhere (in the judge sandbox, or by `grade`).
+ * `evaluate` runs only when the scenario completed under the current version.
+ */
+export function gradeWith(def: ScenarioMeta, trace: RunTrace, evaluate: () => CheckEval[]): GradeResult {
   const base = {
     scenarioId: def.id,
     scenarioVersion: trace.scenarioVersion,
@@ -88,17 +116,9 @@ export function grade(def: ScenarioDef, trace: RunTrace, built?: BuiltScenario):
     };
   }
 
-  const view = new TraceView(trace, b);
-  const checks: CheckOutcome[] = def.checks.map((c) => {
-    let res;
-    try {
-      res = c.evaluate(view);
-    } catch (e) {
-      res = {
-        passed: false,
-        summary: `The check could not interpret the responses: ${e instanceof Error ? e.message : String(e)}`,
-      };
-    }
+  const results = evaluate();
+  const checks: CheckOutcome[] = def.checks.map((c, i) => {
+    const res = results[i] ?? { passed: false, summary: "The judge returned no result for this check." };
     return {
       id: c.id,
       title: c.title,

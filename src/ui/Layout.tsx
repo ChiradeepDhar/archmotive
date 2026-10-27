@@ -2,10 +2,12 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
 import { AccountButton, MigrationBanner } from "./Account";
 import { cx, Logo } from "./kit";
+import { useDarkTheme } from "./useDarkTheme";
+import { Can } from "@/authz/guards";
 
 export function ThemeToggle() {
   const { prefs, setPrefs } = useApp();
-  const dark = document.documentElement.dataset.theme === "dark";
+  const dark = useDarkTheme();
   return (
     <button
       onClick={() => setPrefs({ theme: dark ? "light" : "dark" })}
@@ -19,30 +21,36 @@ export function ThemeToggle() {
 }
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  cx("rounded-md px-2.5 py-1.5 text-sm", isActive ? "bg-panel-2 text-ink" : "text-muted hover:text-ink");
+  cx("am-app-nav-link", isActive && "is-active");
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
-      <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight" aria-label="AfterMerge home">
+    <header className="am-app-header">
+      <div className="am-app-top">
+      <Link to="/" className="am-app-brand" aria-label="AfterMerge home">
         <Logo />
-        <span className="hidden sm:inline">AfterMerge</span>
+        <span>AfterMerge<span className="am-brand-dot">.</span></span>
       </Link>
-      <nav aria-label="Main" className="flex items-center gap-1">
+      <nav aria-label="Main" className="am-app-nav">
         <NavLink to="/app" className={navClass}>
           Dashboard
         </NavLink>
         <NavLink to="/practice" className={navClass}>
           Practice
         </NavLink>
+        <NavLink to="/premium" className={navClass}>
+          Premium
+        </NavLink>
         <NavLink to="/settings" className={navClass}>
           Settings
         </NavLink>
+        <Can permission="analytics.read"><NavLink to="/analytics" className={navClass}>Analytics</NavLink></Can>
       </nav>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="am-app-header-tools">
         {children}
-        <ThemeToggle />
-        <AccountButton />
+        <div className="am-app-theme"><ThemeToggle /></div>
+        <div className="am-app-header-account"><AccountButton /></div>
+      </div>
       </div>
     </header>
   );
@@ -60,14 +68,14 @@ export function StorageNotice() {
 
 export function AppLayout() {
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="am-app-shell flex min-h-full flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-panel focus:px-3 focus:py-2">
         Skip to content
       </a>
       <TopBar />
       <StorageNotice />
       <MigrationBanner />
-      <main id="main" className="flex-1">
+      <main id="main" className="am-app-main flex-1">
         <Outlet />
       </main>
       <Footer />
@@ -78,9 +86,10 @@ export function AppLayout() {
 function Footer() {
   const { account } = useApp();
   return (
-    <footer className="border-t border-line px-4 py-4 text-xs text-muted">
-      AfterMerge free pilot. Code runs in your browser in a simulated environment;{" "}
-      {account ? "your code and progress sync to your account." : "progress is stored on this device until you sign in."}
+    <footer className="am-app-footer">
+      <span><strong>AfterMerge.</strong> A practice ground for engineering judgment.</span>
+      <span>{account?.expired ? "Your saved work stays on this device while you reconnect." : account ? "Your code and progress sync to your account." : "Your progress stays on this device until you sign in."}</span>
+      <Link className="am-inline-link" to="/settings#visitor-privacy">Visitor privacy</Link>
     </footer>
   );
 }

@@ -31,6 +31,11 @@ In scope:
 - Supabase schema, row-level security policies and functions in `supabase/migrations/`, and the sync code in
   `src/app/sync.ts` and `src/app/store.ts` (for example, reaching another user's rows, or one account's local data
   appearing in another account's session).
+- The judge (`src/engine/judge.ts`): exercise code reaching the page, or learner code reaching the judge or its
+  checks; the content registry's row-level security (premium content without an entitlement, answer keys from a
+  browser, the publisher role rewriting history or reaching learner data).
+- The AI coach Edge Function (`supabase/functions/coach`): bypassing entitlements or spending caps, extracting
+  answer keys for an exercise you have not passed, or other users' data.
 
 Out of scope:
 
@@ -46,8 +51,13 @@ Out of scope:
 - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable or anon key) are public and stored as GitHub
   Actions **variables**. Row-level security is what protects data.
 - A Supabase `service_role` or secret key must never appear in client code, `.env` files committed to Git, or `VITE_*`
-  variables. `src/app/supabase.ts` refuses to start sync if it is given one. It may exist only as a GitHub Actions
-  secret for the week 3 content publish job.
+  variables. `src/app/supabase.ts` refuses to start sync if it is given one. It exists only inside Supabase, where
+  the coach Edge Function reads it from its environment.
+- Content is published with the least-privilege `content_publisher` role, not the service role. Its connection
+  string (`CONTENT_DB_URL`) is a secret of the private `aftermerge-content` repository only.
+- `ANTHROPIC_API_KEY` exists only as a Supabase Edge Function secret, never in GitHub or the browser.
+- `SUPABASE_ACCESS_TOKEN` (function deploys) and `ENGINE_REPO_TOKEN` (read-only engine checkout for the content
+  repository) are GitHub Actions secrets.
 - `CLOUDFLARE_API_TOKEN` is scoped to Cloudflare Pages edit for this account and lives only in GitHub Actions secrets.
 - `.env` and `.env.local` are gitignored; gitleaks scans every push and the full history.
 
@@ -60,9 +70,14 @@ Out of scope:
 | Deterministic, host-owned state | Simulated services live on the host side of the sandbox; learner code reaches them only through validated JSON calls. | `src/engine/world.ts` |
 | Grading outside learner code | Checks read only recorded responses and effects, never values the learner's code reports about itself. | `src/engine/grade.ts` |
 | Browser hardening | Strict CSP (no inline or external scripts; WebAssembly compile only), HSTS, frame blocking, nosniff, Permissions-Policy, COOP and CORP. | `public/_headers` |
-| Solutions kept out of the bundle | Reference and alternative implementations are used by tests only; a bundle check confirms they are not shipped. | `src/content/booking/code.ts` |
+| Exercises are data, not code in the bundle | Exercises live in the private `aftermerge-content` repository and reach browsers from the registry; the app bundle contains none, and answer keys never leave the server. | `docs/CONTENT_ARCHITECTURE.md` |
+| Exercise logic sandbox | Scenario builds and checks run in the judge, a QuickJS runtime separate from the learner's, with time and memory limits; the two only exchange JSON. | `src/engine/judge.ts`, `tests/engine/judge.test.ts` |
+| Content integrity | Kits are content-addressed and verified (SHA-256) before running; revisions are append-only; CI proves every build and grade against recorded golden hashes. | `src/content/registry.ts`, `aftermerge-content/golden.json` |
+| Content registry access | Published content is public, premium content needs an entitlement, answer keys have no browser grants; the publisher can only add. Tested against real PostgreSQL. | `supabase/migrations/0002_content_registry.sql`, `tests/db/content-rls.test.ts` |
+| Premium and AI spend | Learners cannot grant themselves premium; each coach request reserves its worst-case cost atomically under per-user and global daily caps; only counts are stored. | `supabase/migrations/0003_premium_ai.sql`, `tests/db/premium-rls.test.ts` |
+| AI coach input handling | Origin allow-list, signed-in learners only, size limits, learner text delimited as data, plain-text rendering, exercise context loaded server-side. | `supabase/functions/coach`, `tests/app/coach-lib.test.ts` |
 | Supply chain | `npm ci --ignore-scripts`, lockfile, pinned Wrangler, GitHub Actions pinned to commit SHAs, Dependabot for npm and Actions. | `.github/` |
-| Continuous checks | Typecheck, 299 engine, content, row-level security, sync and sign-in tests, npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
+| Continuous checks | Typecheck, 159 engine, judge, row-level security, sync, sign-in, replay and coach tests (plus 121 content validation tests in `aftermerge-content`), npm audit, gitleaks, Semgrep, OWASP ZAP baseline against the production build and headers. | `.github/workflows/` |
 | Deploy gate | Cloudflare deploys only after every CI check passes. | `.github/workflows/ci.yml` |
 | Row-level security | Every table owned per user; `anon` has no access; checkpoints and runs immutable; no TRUNCATE; size limits; tested in CI against real PostgreSQL, including a check that the tests catch a disabled or loosened policy. | `supabase/migrations/`, `tests/db/rls.test.ts` |
 | Sign-in | GitHub OAuth only (email sign-in off), PKCE flow, no repository access requested. | `src/app/supabase.ts`, `docs/SUPABASE_SETUP.md` |
@@ -98,6 +113,9 @@ The runbook for when, not if, something goes wrong. Pre-decided so nothing is im
 | Spam sign-ups | Tighten Supabase Auth rate limits; ban the user (`update auth.users set banned_until = 'infinity' where id = '<uuid>'`). |
 | Compromised GitHub OAuth app secret | GitHub → Developer settings → OAuth Apps → AfterMerge → generate a new secret, delete the old one; paste the new one into Supabase. |
 | Database rows lost or corrupted | Restore from the last nightly encrypted dump (free tier has no managed backups). |
+| Leaked `CONTENT_DB_URL` | `alter role content_publisher with password '<new>'` in the SQL editor; update the secret in `aftermerge-content`. The role cannot read learner data or rewrite published revisions. |
+| Bad or malicious content published | Re-point `exercises.current_revision` to the last good revision (or set `published = false`); revert the commit in `aftermerge-content`. Earlier revisions are never deleted. |
+| Leaked `ANTHROPIC_API_KEY` or runaway AI spend | Set the function secret `AI_ENABLED` to `false` (immediate); revoke the key in the Anthropic Console; check `ai_budget` and `ai_usage`. Prepaid credits with auto-reload off cap the worst case. |
 
 ### Communication
 
@@ -125,7 +143,9 @@ Quarterly: pick one row from the containment table and time it. If it takes more
 - [x] Cloudflare secrets added and the first production deploy verified (2026-10-27, https://aftermerge.pages.dev)
 - [x] Dependabot alerts and security updates switched on in repository settings
 - [x] Row-level security migration and automated cross-user access tests (week 2)
-- [ ] Supabase project created, migration applied, GitHub sign-in configured (`docs/SUPABASE_SETUP.md`)
+- [x] Supabase project created, migration applied, GitHub sign-in configured (`docs/SUPABASE_SETUP.md`)
+- [ ] Content registry and Premium migrations applied; content published from `aftermerge-content`
+- [ ] AI coach deployed (stays off until `ANTHROPIC_API_KEY` and `AI_ENABLED=true` are set)
 - [ ] Nightly encrypted database backup with a rehearsed restore (week 4)
 - [ ] Error reporting (Sentry free plan) (week 4)
 - [ ] Own domain, `security@` mailbox and `security.txt`
@@ -137,3 +157,4 @@ Quarterly: pick one row from the containment table and time it. If it takes more
 | Cloudflare Pages | 400 of 500 monthly builds | Builds queue at 500 | Cloudflare dashboard → Workers & Pages |
 | GitHub Actions | 1,600 of 2,000 monthly minutes (private repository) | Jobs stop at the limit | GitHub → Settings → Billing |
 | Supabase (week 2) | 80% of 500 MB database or 5 GB egress | Free-tier limits | Supabase → Project → Usage |
+| Anthropic (AI coach) | Daily cap `COACH_DAILY_BUDGET_USD` (default $2) | Prepaid credits, auto-reload off | console.anthropic.com → Billing |

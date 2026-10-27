@@ -1,0 +1,116 @@
+import { analyticsPage } from '../../supabase/functions/visits/lib';
+import { keyProblem, urlProblem } from '@/app/supabase';
+
+export const VISITOR_KEY = 'am.analytics.browser';
+export const OPT_OUT_KEY = 'am.analytics.opt-out';
+export const PRIVACY_EVENT = 'am:analytics-preference';
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+export function privacySignal(nav: Pick<Navigator, 'doNotTrack'> & { globalPrivacyControl?: boolean }) {
+  return nav.doNotTrack === '1' || nav.doNotTrack === 'yes' || nav.globalPrivacyControl === true;
+}
+export function analyticsOptedOut(store?: Pick<Storage, 'getItem'>) {
+  try { return (store ?? localStorage).getItem(OPT_OUT_KEY) === 'true'; } catch { return true; }
+}
+export function setAnalyticsOptOut(value: boolean) {
+  try {
+    localStorage.setItem(OPT_OUT_KEY, String(value));
+    if (value) localStorage.removeItem(VISITOR_KEY);
+    window.dispatchEvent(new Event(PRIVACY_EVENT));
+    return true;
+  } catch { return false; }
+}
+export function browserId(store: Pick<Storage, 'getItem' | 'setItem'>, randomId: () => string): string | null {
+  try {
+    const saved = store.getItem(VISITOR_KEY);
+    if (saved && UUID.test(saved)) return saved;
+    const id = randomId();
+    store.setItem(VISITOR_KEY, id);
+    return id;
+  } catch { return null; } // Do not replace a blocked persistent ID with inflated per-tab counts.
+}
+
+export function analyticsConfigured() { return import.meta.env.VITE_ANALYTICS_ENABLED === 'true'; }
+
+interface RouterSource {
+  state: { location: { pathname: string } };
+  subscribe: (fn: (state: { location: { pathname: string } }) => void) => () => void;
+}
+
+/** One installer outside React's StrictMode. Views follow pathname changes, not search/filter edits. */
+export function installVisitorAnalytics(router: RouterSource) {
+  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+  const hosts = ((import.meta.env.VITE_ANALYTICS_HOSTS as string | undefined) || 'aftermerge.pages.dev').split(',').map((s) => s.trim());
+  if (!analyticsConfigured() || !url || !key || urlProblem(url) || keyProblem(key) || !hosts.includes(location.hostname) || typeof crypto.randomUUID !== 'function') return () => {};
+  let path = router.state.location.pathname;
+  let pending: { event: string; page: string } | null = null;
+  let busy = false;
+  let stopped = false;
+  let backoffUntil = 0;
+  let controller: AbortController | null = null;
+  const allowed = () => !privacySignal(navigator) && !analyticsOptedOut();
+  const queueView = () => {
+    const page = analyticsPage(path);
+    pending = page && allowed() ? { event: crypto.randomUUID(), page } : null;
+  };
+  const send = async () => {
+    if (stopped || busy || document.visibilityState !== 'visible' || !navigator.onLine || !allowed() || Date.now() < backoffUntil) return;
+    const page = analyticsPage(path);
+    if (!page) return;
+    let visitor: string | null = null;
+    try { visitor = browserId(localStorage, () => crypto.randomUUID()); } catch { return; }
+    if (!visitor) return;
+    const view = pending;
+    const event = view?.event ?? crypto.randomUUID();
+    busy = true;
+    controller = new AbortController();
+    const timeout = window.setTimeout(() => controller?.abort(), 8000);
+    try {
+      const response = await fetch(`${url}/functions/v1/visits`, {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', apikey: key },
+        body: JSON.stringify({ visitor, event, page: view?.page ?? page, view: !!view }),
+      });
+      if (response.ok && pending?.event === event) pending = null;
+      if (response.status === 404 || response.status === 503) backoffUntil = Date.now() + 300000;
+      if (response.status === 429) backoffUntil = Date.now() + 30000;
+    } catch { /* Best effort: an analytics failure never interrupts learning. */ }
+    finally {
+      window.clearTimeout(timeout);
+      busy = false;
+      controller = null;
+      if (pending && pending.event !== event) void send();
+    }
+  };
+  queueView();
+  void send();
+  const unsubscribe = router.subscribe((state) => {
+    if (state.location.pathname === path) return;
+    path = state.location.pathname;
+    queueView();
+    void send();
+  });
+  const preferenceChanged = () => {
+    controller?.abort();
+    pending = null;
+    if (allowed()) { queueView(); void send(); }
+  };
+  const storageChanged = (event: StorageEvent) => { if (event.key === OPT_OUT_KEY || event.key === null) preferenceChanged(); };
+  const refresh = () => { void send(); };
+  const timer = window.setInterval(refresh, 30000);
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('online', refresh);
+  window.addEventListener(PRIVACY_EVENT, preferenceChanged);
+  window.addEventListener('storage', storageChanged);
+  return () => {
+    stopped = true;
+    controller?.abort();
+    unsubscribe();
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', refresh);
+    window.removeEventListener('online', refresh);
+    window.removeEventListener(PRIVACY_EVENT, preferenceChanged);
+    window.removeEventListener('storage', storageChanged);
+  };
+}

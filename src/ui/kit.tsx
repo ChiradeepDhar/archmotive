@@ -14,7 +14,7 @@ export function Button({
     <button
       {...rest}
       className={cx(
-        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "am-ui-button inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm",
         variant === "primary" && "bg-accent text-accent-ink hover:brightness-110",
         variant === "secondary" && "border border-line bg-panel text-ink hover:bg-panel-2",
@@ -38,11 +38,11 @@ const toneClass: Record<Tone, string> = {
 };
 
 export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cx("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium leading-4", toneClass[tone], className)}>{children}</span>;
+  return <span className={cx("am-ui-badge inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium leading-4", toneClass[tone], className)}>{children}</span>;
 }
 
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("rounded-lg border border-line bg-panel", className)}>{children}</section>;
+  return <section className={cx("am-ui-panel rounded-lg border border-line bg-panel", className)}>{children}</section>;
 }
 
 export function Tabs<T extends string>({
@@ -59,7 +59,7 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className={cx("flex items-center gap-1", className)}>
+    <div role="tablist" aria-label={label} className={cx("am-ui-tabs flex items-center gap-1", className)}>
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -68,8 +68,11 @@ export function Tabs<T extends string>({
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => {
             const i = tabs.findIndex((x) => x.id === value);
-            if (e.key === "ArrowRight") onChange(tabs[(i + 1) % tabs.length].id);
-            if (e.key === "ArrowLeft") onChange(tabs[(i - 1 + tabs.length) % tabs.length].id);
+            const next = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+            if (next < 0) return;
+            e.preventDefault();
+            onChange(tabs[next].id);
+            e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}
           tabIndex={value === t.id ? 0 : -1}
           className={cx(

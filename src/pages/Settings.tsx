@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppContext";
 import { db, emptyProgress } from "@/app/store";
 import { AccountButton, SyncBadge } from "@/ui/Account";
 import { Button, Panel } from "@/ui/kit";
+import { PageHeader } from "@/ui/PageHeader";
+import { AnalyticsPreference } from "@/analytics/AnalyticsPreference";
+import { Can } from "@/authz/guards";
+import { Link, useLocation } from "react-router-dom";
 
 const ZONES = (() => {
   try {
@@ -141,6 +145,11 @@ function AccountPanel() {
 
 export function Settings() {
   const { prefs, setPrefs, owner, account, setProgress, announce } = useApp();
+  const { hash } = useLocation();
+  useEffect(() => {
+    const id = hash.slice(1);
+    if (['settings-account', 'settings-preferences', 'settings-data', 'visitor-privacy'].includes(id)) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const [confirming, setConfirming] = useState(false);
 
   const exportData = async () => {
@@ -154,18 +163,22 @@ export function Settings() {
     announce("Export downloaded.");
   };
 
-  const field = "h-9 rounded-md border border-line bg-panel px-2 text-sm";
+  const field = "am-field";
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-5 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+    <div className="am-app-page am-settings-page">
+      <PageHeader eyebrow="YOUR ACCOUNT & PREFERENCES" title={<>Your practice, <em>your way.</em></>} description="Set your rhythm, keep your work in sync, and stay in control of your data." />
+      <div className="am-settings-layout">
+        <aside className="am-settings-sidebar"><span className="am-section-kicker">SETTINGS</span><nav aria-label="Settings sections"><a href="#settings-account"><span>01</span>Account & sync ↗</a><a href="#settings-preferences"><span>02</span>Your preferences ↗</a><a href="#settings-data"><span>03</span>Your data ↗</a></nav><div className="am-settings-note"><i aria-hidden="true" /><strong>A space that stays yours.</strong><p>Your preferences are saved on this device. Account sync keeps your code and progress with you.</p></div></aside>
+        <div className="am-settings-panels">
 
-      <Panel className="space-y-3 p-5">
-        <h2 className="text-sm font-semibold">Account</h2>
+      <div id="settings-account"><Panel className="am-settings-panel space-y-3">
+        <div className="am-settings-section-heading"><span>01 / IDENTITY & SYNC</span><h2>Your account</h2></div>
         <AccountPanel />
-      </Panel>
+        <Can permission="analytics.read"><div className="am-analytics-owner-link"><div><strong>Your site’s audience</strong><p>Private visitor counts, page views and live activity.</p></div><Link to="/analytics" className="am-action-link am-action-secondary">Open analytics <span aria-hidden="true">↗</span></Link></div></Can>
+      </Panel></div>
 
-      <Panel className="space-y-4 p-5">
-        <h2 className="text-sm font-semibold">Preferences</h2>
+      <div id="settings-preferences"><Panel className="am-settings-panel am-settings-preferences space-y-4">
+        <div className="am-settings-section-heading"><span>02 / MAKE IT FEEL LIKE YOU</span><h2>Your preferences</h2></div>
         <p className="text-xs text-muted">Preferences are kept per device.</p>
         <label className="flex items-center justify-between gap-4 text-sm">
           Theme
@@ -201,10 +214,11 @@ export function Settings() {
           Show XP
           <input type="checkbox" checked={prefs.showXp} onChange={(e) => setPrefs({ showXp: e.target.checked })} className="h-4 w-4 accent-[var(--am-accent)]" />
         </label>
-      </Panel>
+      </Panel></div>
 
-      <Panel className="space-y-3 p-5">
-        <h2 className="text-sm font-semibold">Your data</h2>
+      <div id="settings-data"><Panel className="am-settings-panel space-y-3">
+        <div className="am-settings-section-heading"><span>03 / KEEP WHAT YOU HAVE BUILT</span><h2>Your data</h2></div>
+        <AnalyticsPreference />
         <p className="text-sm text-muted">Export includes your code, checkpoints, notes, run summaries and progress.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={exportData}>Export as JSON</Button>
@@ -233,7 +247,9 @@ export function Settings() {
               </span>
             ))}
         </div>
-      </Panel>
+      </Panel></div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -29,7 +29,7 @@ export function AuthCallback() {
 
   const failed = !cloud || providerError || timedOut;
   return (
-    <div className="mx-auto max-w-md p-10">
+    <div className="am-content-state">
       <Logo className="h-8 w-8" />
       {!failed ? (
         <>

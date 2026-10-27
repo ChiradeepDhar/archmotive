@@ -96,8 +96,11 @@ export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters:
 export const remoteWorkspaceKey = (localKey: string) => localKey.slice(localKey.indexOf("|") + 1);
 export const localWorkspaceKey = (owner: string, remoteKey: string) => `${owner}|${remoteKey}`;
 
-type StoreName = "workspaces" | "checkpoints" | "runs" | "progress" | "pending";
+type StoreName = "workspaces" | "checkpoints" | "runs" | "progress" | "pending" | "content";
+/** Learner data, kept per owner. */
 const STORES: StoreName[] = ["workspaces", "checkpoints", "runs", "progress", "pending"];
+/** Everything, including the public content cache (exercises and kits by revision and hash). */
+const ALL_STORES: StoreName[] = [...STORES, "content"];
 
 interface Backend {
   get<T>(store: StoreName, key: string): Promise<T | undefined>;
@@ -109,10 +112,10 @@ interface Backend {
 }
 
 const keyOf = (store: StoreName, v: Record<string, unknown>) =>
-  String(store === "workspaces" ? v.key : store === "progress" ? v.owner : v.id);
+  String(store === "workspaces" || store === "content" ? v.key : store === "progress" ? v.owner : v.id);
 
 function memoryBackend(): Backend {
-  const data = Object.fromEntries(STORES.map((s) => [s, new Map<string, unknown>()])) as Record<StoreName, Map<string, unknown>>;
+  const data = Object.fromEntries(ALL_STORES.map((s) => [s, new Map<string, unknown>()])) as Record<StoreName, Map<string, unknown>>;
   return {
     async get(store, key) {
       return structuredClone(data[store].get(key)) as never;
@@ -145,8 +148,8 @@ function idbBackend(db: IDBPDatabase): Backend {
     byWorkspace: (store, workspaceKey) => db.getAllFromIndex(store, "workspaceKey", workspaceKey),
     all: (store) => db.getAll(store),
     clear: async () => {
-      const tx = db.transaction(STORES, "readwrite");
-      await Promise.all([...STORES.map((s) => tx.objectStore(s).clear()), tx.done]);
+      const tx = db.transaction(ALL_STORES, "readwrite");
+      await Promise.all([...ALL_STORES.map((s) => tx.objectStore(s).clear()), tx.done]);
     },
   };
 }
@@ -157,7 +160,7 @@ export function storage() {
   return (backendPromise ??= (async () => {
     try {
       if (typeof indexedDB === "undefined") throw new Error("no indexedDB");
-      const db = await openDB("aftermerge", 2, {
+      const db = await openDB("aftermerge", 3, {
         upgrade(d, oldVersion) {
           if (oldVersion < 1) {
             d.createObjectStore("workspaces", { keyPath: "key" });
@@ -166,6 +169,7 @@ export function storage() {
             d.createObjectStore("progress", { keyPath: "owner" });
           }
           if (oldVersion < 2) d.createObjectStore("pending", { keyPath: "id" });
+          if (oldVersion < 3) d.createObjectStore("content", { keyPath: "key" });
         },
       });
       return { backend: idbBackend(db), persistent: true };
@@ -295,6 +299,10 @@ export const db = {
     };
   },
   clearAll: async () => (await b()).clear(),
+
+  /** Public content cache. Exercise revisions and kits are immutable, so entries never go stale. */
+  getContent: async <T>(key: string) => (await (await b()).get<{ key: string; value: T; at: number }>("content", key))?.value,
+  putContent: async (key: string, value: unknown) => (await b()).put("content", { key, value, at: Date.now() }),
 };
 
 const PREFS_KEY = "am.prefs";

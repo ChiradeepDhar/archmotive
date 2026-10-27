@@ -17,8 +17,9 @@ Implemented and working:
   effect and output limits. A Worker that stops responding is terminated and recreated; drafts are unaffected.
 - **Grading outside user code.** Checks read only responses, recorded effects and timing. Each check states its
   rule, links evidence to timeline steps, and explains why it matters and where to look.
-- **Content.** Six connected chapters of *The Booking Service That Keeps Growing* and 15 daily drills with seeded
-  variations.
+- **Content as data.** Six connected chapters of *The Booking Service That Keeps Growing* and 15 daily drills with
+  seeded variations live in the private `aftermerge-content` repository, are validated in CI and served from a
+  database registry on demand. The app bundle contains no exercises. See `docs/CONTENT_ARCHITECTURE.md`.
 - **Browser app.** Landing page, dashboard, workspace (brief, contract, hints, notes, history; Monaco editor;
   checks, timeline, state and logs), five-variation stress runs, checkpoints, restore, replay comparison with a
   source diff, practice library with filters, settings with export and local data deletion.
@@ -40,21 +41,33 @@ Implemented and working:
   reset and comparisons open a sign-in dialog. After GitHub the learner returns to the same page and their draft moves
   into the account. Handles declined sign-in, expired sessions, other tabs, offline and small screens.
 
-Not implemented yet (weeks 3 and 4 of the zero-cost plan): questions served from a database-backed registry, nightly
-backups and error reporting.
+- **Incident replay.** Every run can be watched as a moving system: requests, the service, database, cache, email,
+  ledger and refunds, step by step, opening where a check failed, with gauges, time-travel database state and a jump
+  to the handler in the editor. Two versions replay side by side in comparisons.
+
+- **Premium and AI coach (early access).** A hint ladder, step explanations, solution reviews (Claude Opus 5.5) and
+  editorials, behind entitlements and hard spending caps. Off and free until switched on. See `docs/AI_COACH.md`.
+
+Not implemented yet (week 4 of the zero-cost plan): nightly backups, error reporting, and payments.
+
+Private visitor analytics are implemented behind activation settings: `/analytics` shows active browsers,
+unique visitors and page views only to the single application admin. Central RBAC uses `admin` and `learner`
+roles with a shared permission guard for navigation, routes and database access. Apply migrations through `0007`
+and deploy the collector before enabling collection; see [RBAC](docs/RBAC.md) and [Visitor analytics setup](docs/VISITOR_ANALYTICS.md).
 
 ## Develop
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # engine, content validation, row-level security, sync, sign-in gate, homepage (299 tests)
+npm test           # engine, judge, row-level security, sync, sign-in gate, replay, coach (159 tests)
 npm run typecheck
 npm run build      # production build in dist/
 npm run preview    # serves dist/ with the production security headers from public/_headers
 ```
 
-Content authors: after changing a scenario, bump its `version` and run `npm run content:fingerprint`.
+Exercises are authored in `aftermerge-content` (see its README). Run that repository next to this one; with
+`VITE_CONTENT_SOURCE=local` the dev server reads its last local build instead of the registry.
 
 ## Deploy (Cloudflare Pages, free)
 
@@ -65,5 +78,4 @@ branches and pull requests get preview URLs. Setup, limits and recovery: `docs/F
 
 - The simulator models event order and dependency failures; it does not run real concurrent transactions,
   Node.js, Docker or PostgreSQL.
-- Results are learning records computed in the browser, not verified credentials.
-- Progress lives in one browser until cloud sync is added. Use Settings → Export to keep a copy.
+- Results are learning records computed in the browser, not verified credentials, so a pass is self-reported.

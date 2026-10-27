@@ -1,0 +1,4 @@
+# Visitors do not need an account to be counted. This function only accepts analytics
+# events; reporting is protected separately by authenticated owner policies.
+[functions.visits]
+verify_jwt = false
