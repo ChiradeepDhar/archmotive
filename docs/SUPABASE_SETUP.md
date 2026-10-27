@@ -27,6 +27,24 @@ What the migration guarantees, and the tests that prove it (`tests/db/rls.test.t
 - Size limits per record, and pruning to the newest 50 runs and 30 automatic checkpoints per workspace.
 - `delete_current_user()` deletes only the caller's account and, by cascade, all of its data.
 
+## 2b. Content registry and Premium
+
+Run these the same way, in order, after `0001`:
+
+1. `supabase/migrations/0002_content_registry.sql`: the exercise catalog, revisions, kits, answer keys (server-only)
+   and the `content_publisher` role.
+2. `supabase/migrations/0003_premium_ai.sql`: entitlements, the early-access list and the AI coach's spending caps.
+3. Give the publisher a password. Generate a long random one in your password manager, then in the SQL editor run
+   `alter role content_publisher with password '<the password>';`. Do not paste it anywhere else.
+4. **Project Settings → Database → Connection string → Session pooler**: copy the URI and change its user to
+   `content_publisher.<project-ref>` and its password to the one above. In
+   <https://github.com/ChiradeepDhar/aftermerge-content/settings/secrets/actions> add it as **`CONTENT_DB_URL`**.
+   (Optional: download the CA certificate from the same page and add its text as **`CONTENT_DB_CA`**, so the
+   publisher also verifies the server.)
+
+Then push to `aftermerge-content` (or re-run its **Content** workflow): it validates and publishes every exercise.
+Check **Table Editor → exercises**: 21 rows, all published. See `docs/CONTENT_ARCHITECTURE.md` and `docs/AI_COACH.md`.
+
 ## 3. Create a GitHub OAuth app
 
 1. In Supabase: **Authentication → Sign In / Providers → GitHub**. Copy the **Callback URL** shown there; it looks

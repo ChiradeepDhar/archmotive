@@ -35,6 +35,9 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         <NavLink to="/practice" className={navClass}>
           Practice
         </NavLink>
+        <NavLink to="/premium" className={navClass}>
+          Premium
+        </NavLink>
         <NavLink to="/settings" className={navClass}>
           Settings
         </NavLink>

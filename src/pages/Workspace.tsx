@@ -31,6 +31,7 @@ import CodeEditor from "@/workspace/CodeEditor";
 import { Brief, type BriefTab } from "@/workspace/Brief";
 import { Results, type ResultTab } from "@/workspace/Results";
 import { Compare } from "@/workspace/Compare";
+import { Coach } from "@/workspace/Coach";
 
 const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
 
@@ -498,6 +499,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
               runs={runs}
               onRestore={restore}
               onCompare={(cp) => requireSignIn("compare") && setCompare({ before: { label: cp.label, files: cp.files }, after: { label: "Current draft", files: ws!.files } })}
+              coach={<Coach mission={mission} revision={mission.revision} files={ws?.files ?? {}} shown={shown} />}
               onOpenRun={async (r) => {
                 if (r.scenarioVersion !== mission.scenario.version) return announce("That run used an older scenario version and cannot be regraded.");
                 if (!r.trace) return announce("This run happened on another device; its full details stay there. The summary is in your history.");

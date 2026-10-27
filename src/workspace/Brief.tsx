@@ -1,11 +1,12 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { HANDLER_FILES } from "@/engine/contract";
 import { CTX_API, RUNTIME_RULES, type Mission } from "@/content";
 import { useContent } from "@/app/ContentContext";
 import type { CheckpointRec, RunRec } from "@/app/store";
 import { Badge, Button, Tabs } from "@/ui/kit";
 
-export type BriefTab = "brief" | "contract" | "hints" | "notes" | "history";
+export type BriefTab = "brief" | "contract" | "hints" | "coach" | "notes" | "history";
 
 const time = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -21,6 +22,7 @@ export function Brief({
   onRestore,
   onCompare,
   onOpenRun,
+  coach,
 }: {
   mission: Mission;
   tab: BriefTab;
@@ -33,6 +35,8 @@ export function Brief({
   onRestore: (c: CheckpointRec) => void;
   onCompare: (c: CheckpointRec) => void;
   onOpenRun: (r: RunRec) => void;
+  /** The AI coach panel, rendered under the Coach tab. */
+  coach?: ReactNode;
 }) {
   const [revealed, setRevealed] = useState(0);
   const { conceptTitle } = useContent();
@@ -48,6 +52,7 @@ export function Brief({
             { id: "brief", label: "Brief" },
             { id: "contract", label: "Contract" },
             { id: "hints", label: `Hints${revealed ? ` ${revealed}/${mission.hints.length}` : ""}` },
+            { id: "coach", label: "Coach ✦" },
             { id: "notes", label: "Notes" },
             { id: "history", label: "History" },
           ]}
@@ -133,6 +138,7 @@ export function Brief({
             )}
           </div>
         )}
+        {tab === "coach" && coach}
         {tab === "notes" && (
           <div className="flex h-full flex-col gap-2">
             <label htmlFor="am-notes" className="text-xs text-muted">

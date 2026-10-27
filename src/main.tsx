@@ -15,6 +15,7 @@ import { GateBoundary } from "./ui/SignInDialog";
 const Workspace = lazy(() => import("./pages/Workspace"));
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
+const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.Premium })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 
 function Loading() {
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
       { path: "/app", element: <Dashboard /> },
       { path: "/practice", element: <Practice /> },
       { path: "/settings", element: <Settings /> },
+      { path: "/premium", element: <Premium /> },
     ],
   },
   {
