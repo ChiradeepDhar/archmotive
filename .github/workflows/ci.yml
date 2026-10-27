@@ -50,6 +50,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           VITE_ANALYTICS_ENABLED: ${{ vars.ANALYTICS_ENABLED }}
           VITE_ANALYTICS_HOSTS: ${{ vars.ANALYTICS_HOSTS }}
+          # Public OAuth client ID. When set, Google sign-in returns to this site (src/app/googleSignIn.ts).
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
 
       - name: Keep the build for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

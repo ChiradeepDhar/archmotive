@@ -27,6 +27,7 @@ import {
   type ProgressRec,
 } from "./store";
 import { AUTH_CALLBACK_PATH, fetchAuthSettings, supabase } from "./supabase";
+import { GOOGLE_NONCE_KEY, GOOGLE_STATE_KEY, googleAuthorizeUrl, googleClientId, randomToken, sha256Hex } from "./googleSignIn";
 import { SyncEngine, supabaseRemote, type SyncStatus } from "./sync";
 
 export interface Account {
@@ -283,6 +284,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (opts?.moveGuestWork) tabSession.set(MIGRATE_KEY, "1");
       local.set(LAST_PROVIDER_KEY, provider);
       setLastProvider(provider);
+      const googleId = provider === "google" ? googleClientId() : null;
+      if (googleId) {
+        // Return to this site rather than Supabase's domain, so Google names this site (googleSignIn.ts).
+        const state = randomToken();
+        const nonce = randomToken();
+        tabSession.set(GOOGLE_STATE_KEY, state);
+        tabSession.set(GOOGLE_NONCE_KEY, nonce);
+        const url = googleAuthorizeUrl({ clientId: googleId, origin: window.location.origin, state, hashedNonce: await sha256Hex(nonce) });
+        window.location.assign(url);
+        return;
+      }
       const { error } = await sb.auth.signInWithOAuth({
         provider,
         options: {
