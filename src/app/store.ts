@@ -13,8 +13,10 @@ export const isAccountOwner = (owner: string) => owner.startsWith("u:");
 export interface WorkspaceRec {
   key: string;
   owner: string;
-  kind: "project" | "drill";
+  kind: "project" | "drill" | "lab";
+  /** The drill's or lab's slug. */
   drillId?: string;
+  /** For a lab: only the files the learner changed or added; the starting repository is content. */
   files: ProjectFiles;
   activeFile?: string;
   seed: number;
@@ -57,6 +59,8 @@ export interface ProgressRec {
   owner: string;
   chapters: Record<number, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number; anticipated?: boolean }>;
   drills: Record<string, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number }>;
+  /** Repository labs, by slug. Optional: progress saved before labs existed has none. */
+  labs?: Record<string, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number }>;
   practiceDays: string[];
   milestones: Record<string, number>;
   xp: number;
@@ -90,7 +94,7 @@ export interface OwnerData {
   progress: ProgressRec;
 }
 
-export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters: {}, drills: {}, practiceDays: [], milestones: {}, xp: 0 });
+export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters: {}, drills: {}, labs: {}, practiceDays: [], milestones: {}, xp: 0 });
 
 /** "u:abc|drill:webhook-storm" -> "drill:webhook-storm" (the key the cloud stores). */
 export const remoteWorkspaceKey = (localKey: string) => localKey.slice(localKey.indexOf("|") + 1);
@@ -210,8 +214,8 @@ async function recordChange(change: Change, opts?: WriteOpts) {
 const b = async () => (await storage()).backend;
 export const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-export const workspaceKey = (owner: string, kind: "project" | "drill", drillId?: string) =>
-  kind === "project" ? `${owner}|project` : `${owner}|drill:${drillId}`;
+export const workspaceKey = (owner: string, kind: "project" | "drill" | "lab", id?: string) =>
+  kind === "project" ? `${owner}|project` : `${owner}|${kind}:${id}`;
 
 const byOwner = <T extends { owner: string }>(owner: string) => (xs: T[]) => xs.filter((x) => x.owner === owner);
 

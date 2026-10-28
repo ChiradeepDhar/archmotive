@@ -147,7 +147,7 @@ export const toRow = {
   }),
   progress: (p: ProgressRec, userId: string): ProgressRow => ({
     user_id: userId,
-    data: { chapters: p.chapters, drills: p.drills, practiceDays: p.practiceDays, milestones: p.milestones, xp: p.xp },
+    data: { chapters: p.chapters, drills: p.drills, labs: p.labs ?? {}, practiceDays: p.practiceDays, milestones: p.milestones, xp: p.xp },
     updated_at: iso(p.updatedAt ?? Date.now()),
   }),
 };
@@ -156,8 +156,8 @@ export const fromRow = {
   workspace: (r: WorkspaceRow, owner: string): WorkspaceRec => ({
     key: localWorkspaceKey(owner, r.key),
     owner,
-    kind: r.key === "project" ? "project" : "drill",
-    drillId: r.key.startsWith("drill:") ? r.key.slice(6) : undefined,
+    kind: r.key === "project" ? "project" : r.key.startsWith("lab:") ? "lab" : "drill",
+    drillId: r.key.startsWith("drill:") ? r.key.slice(6) : r.key.startsWith("lab:") ? r.key.slice(4) : undefined,
     files: r.files,
     activeFile: r.active_file ?? undefined,
     seed: r.seed,

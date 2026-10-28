@@ -2,7 +2,7 @@
 // part of the app itself: the simulated API learners program against and the runtime rules.
 import type { Catalog, CatalogEntry, Mission } from "./types";
 
-export type { Catalog, CatalogEntry, Chapter, ConceptInfo, Drill, Mission, TrackInfo } from "./types";
+export type { Catalog, CatalogEntry, Chapter, ConceptInfo, Drill, Lab, LabLevel, Mission, TrackInfo } from "./types";
 export { TRACK } from "./catalog";
 
 /** Mission ids: "ch3" for chapters, "drill:webhook-storm" for drills. */
@@ -11,6 +11,8 @@ export const missionId = (m: Mission) => (m.kind === "chapter" ? m.id : `drill:$
 export const chaptersOf = (c: Catalog): CatalogEntry[] =>
   c.exercises.filter((e) => e.kind === "chapter").sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
 export const drillsOf = (c: Catalog): CatalogEntry[] => c.exercises.filter((e) => e.kind === "drill").sort((a, b) => a.position - b.position);
+export const labsOf = (c: Catalog): CatalogEntry[] => c.exercises.filter((e) => e.kind === "lab").sort((a, b) => a.position - b.position);
+export const LEVEL_LABEL = { sde1: "SDE 1", sde2: "SDE 2" } as const;
 export const conceptTitle = (c: Catalog | null | undefined, id: string) => c?.concepts.find((x) => x.id === id)?.title ?? id;
 
 export interface ApiDoc {

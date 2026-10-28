@@ -37,7 +37,57 @@ const OPTIONS = {
 };
 
 const uri = (path: string) => `file:///${path}`;
-const lang = (path: string) => (path.endsWith(".ts") ? "typescript" : "javascript");
+const lang = (path: string) =>
+  path.endsWith(".ts") ? "typescript" : path.endsWith(".js") ? "javascript" : path.endsWith(".json") ? "json" : path.endsWith(".md") ? "markdown" : "plaintext";
+
+let labLanguageReady = false;
+
+/**
+ * Prepares Monaco for a repository lab: every source file gets a model, so go-to-definition and
+ * find-references work across the repository, and the platform's @lab/* and node:* imports are
+ * typed loosely instead of reported as missing.
+ */
+export function syncLabModels(files: Record<string, string>) {
+  if (!labLanguageReady) {
+    labLanguageReady = true;
+    const ts = monaco.languages.typescript;
+    ts.typescriptDefaults.setCompilerOptions({
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeJs,
+      allowJs: true,
+      allowNonTsExtensions: true,
+      noEmit: true,
+      strict: false,
+    });
+    ts.typescriptDefaults.addExtraLib(['declare module "@lab/*";', 'declare module "node:*";', ""].join("\n"), "file:///__lab_platform.d.ts");
+  }
+  for (const [path, text] of Object.entries(files)) {
+    if (!/\.(ts|js)$/.test(path)) continue;
+    const u = monaco.Uri.parse(uri(path));
+    const model = monaco.editor.getModel(u);
+    if (!model) monaco.editor.createModel(text, lang(path), u);
+    else if (model.getValue() !== text) model.setValue(text);
+  }
+}
+
+/** Lab models are dropped when the lab closes, so another lab never sees them. */
+export function disposeLabModels(files: Record<string, string>) {
+  for (const path of Object.keys(files)) monaco.editor.getModel(monaco.Uri.parse(uri(path)))?.dispose();
+}
+
+/** Go-to-definition into another file opens it in the workspace instead of nowhere. */
+export function onOpenDefinition(open: (path: string, line?: number) => void): () => void {
+  const d = monaco.editor.registerEditorOpener({
+    openCodeEditor(_source, resource, selection) {
+      if (resource.scheme !== "file") return false;
+      const line = selection ? ("startLineNumber" in selection ? selection.startLineNumber : selection.lineNumber) : undefined;
+      open(resource.path.replace(/^\//, ""), line);
+      return true;
+    },
+  });
+  return () => d.dispose();
+}
 
 export default function CodeEditor({
   path,
@@ -46,6 +96,7 @@ export default function CodeEditor({
   dark,
   diagnostics,
   onRun,
+  reveal,
 }: {
   path: string;
   value: string;
@@ -53,8 +104,22 @@ export default function CodeEditor({
   dark: boolean;
   diagnostics: CompileDiagnostic[];
   onRun: () => void;
+  /** Moves the cursor to this line; change `at` to move again to the same line. */
+  reveal?: { line: number; at: number };
 }) {
   const monacoRef = useRef<Monaco | null>(null);
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+
+  useEffect(() => {
+    const e = editorRef.current;
+    if (!e || !reveal) return;
+    const t = window.setTimeout(() => {
+      e.revealLineInCenter(reveal.line);
+      e.setPosition({ lineNumber: reveal.line, column: 1 });
+      e.focus();
+    }, 30);
+    return () => window.clearTimeout(t);
+  }, [reveal, path]);
   const runRef = useRef(onRun);
   runRef.current = onRun;
 
@@ -91,6 +156,7 @@ export default function CodeEditor({
       loading={<div className="p-4 text-xs text-muted">Loading editor…</div>}
       onMount={(editor, m) => {
         monacoRef.current = m;
+        editorRef.current = editor;
         editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Enter, () => runRef.current());
       }}
     />

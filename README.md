@@ -48,6 +48,11 @@ Implemented and working:
 - **Solutions with a points rule.** Every exercise has a Solution button: a written walkthrough, the starting code
   next to the fix, an alternative approach, and a comparison with your code. Opening it before solving means that
   exercise awards no points; the server records the reveal.
+- **Repository debugging labs.** An incident in a realistic repository (Tidewater's booking service: 42 files):
+  read the evidence, explore with a file tree and search, reproduce with a simulated terminal (`npm test`,
+  `npm run reproduce`) and a Requests panel against a running copy of the service, fix it, add a regression test,
+  and submit with a write-up. The patch is graded on four criteria (incident fixed, behaviour kept, unseen
+  variants, test proves it). Everything runs in the browser at $0 (`src/engine/lab`).
 - **Workspace protection.** Inside a workspace, copying stays in the workspace, printing is blank, leaving the
   window covers the screen, and a faint watermark carries a short account code. A deterrent, not a guarantee.
 - **Premium and AI coach (early access).** A hint ladder, step explanations and solution reviews (Claude Opus 5.5),

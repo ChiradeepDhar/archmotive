@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { CatalogEntry } from "@/content";
+import { LEVEL_LABEL, type CatalogEntry } from "@/content";
 import { useApp } from "@/app/AppContext";
 import { forfeited } from "@/app/xp";
 import { useContent } from "@/app/ContentContext";
@@ -30,7 +30,7 @@ function PracticeInner() {
   const { catalog, conceptTitle, entry } = useContent();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "all";
+  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "lab" | "all";
   const concept = params.get("concept") ?? "all";
   const difficulty = Number(params.get("difficulty") ?? 0);
   const status = (params.get("status") ?? "all") as "all" | "open" | "completed" | "locked";
@@ -45,8 +45,11 @@ function PracticeInner() {
     setParams(next, { replace: true });
   };
 
-  const done = (e: CatalogEntry) => (e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : progress.drills[e.slug]?.status === "completed");
-  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : isDrillUnlocked(progress, e));
+  const done = (e: CatalogEntry) =>
+    e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : e.kind === "lab" ? progress.labs?.[e.slug]?.status === "completed" : progress.drills[e.slug]?.status === "completed";
+  // Labs stand alone: open to everyone from the start.
+  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || isDrillUnlocked(progress, e));
+  const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`);
 
   const rows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -76,9 +79,9 @@ function PracticeInner() {
 
   return (
     <div className="am-app-page am-practice-page">
-      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents. Working code. Each drill opens after the chapter that introduces its concept." />
+      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents and full repository labs. Working code. Each drill opens after the chapter that introduces its concept; labs are open from the start." />
       <div className="am-stat-grid">
-        <StatCard label="Matching incidents" value={rows.length} detail="Chapters and drills in your selection" />
+        <StatCard label="Matching incidents" value={rows.length} detail="Chapters, drills and labs in your selection" />
         <StatCard label="Ready to practise" value={available} detail="Unlocked and waiting for your next fix" tone="apricot" />
         <StatCard label="Completed" value={solved} detail="In your current selection" tone="ice" />
         <StatCard label="Concepts to explore" value={matchingConcepts} detail="Engineering ideas behind the incidents" />
@@ -96,6 +99,7 @@ function PracticeInner() {
           <select className={select} value={kind} onChange={(e) => set("kind", e.target.value)}>
             <option value="drill">Drills</option>
             <option value="chapter">Chapters</option>
+            <option value="lab">Repository labs</option>
             <option value="all">Everything</option>
           </select>
         </label>
@@ -170,9 +174,10 @@ function PracticeInner() {
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
-                    <Link to={`/m/${e.id}`} className={cx("font-medium hover:underline", unlocked ? "text-ink" : "text-muted")}>
+                    <Link to={href(e)} className={cx("font-medium hover:underline", unlocked ? "text-ink" : "text-muted")}>
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
+                    {e.kind === "lab" && <Badge className="ml-2">Repository lab</Badge>}
                     {e.premium && <Badge tone="accent" className="ml-2">Premium</Badge>}
                     {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>
@@ -186,7 +191,7 @@ function PracticeInner() {
                       ))}
                     </div>
                   </td>
-                  <td className="px-3 py-2.5">{e.difficulty ? <Badge tone={DIFFICULTY_TONE[e.difficulty]}>{DIFFICULTY[e.difficulty]}</Badge> : <span className="text-xs text-muted">Guided</span>}</td>
+                  <td className="px-3 py-2.5">{e.level ? <Badge tone="accent">{LEVEL_LABEL[e.level]}</Badge> : e.difficulty ? <Badge tone={DIFFICULTY_TONE[e.difficulty]}>{DIFFICULTY[e.difficulty]}</Badge> : <span className="text-xs text-muted">Guided</span>}</td>
                   <td className="px-3 py-2.5 text-right text-xs text-muted">{e.minutes} min</td>
                 </tr>
               );
