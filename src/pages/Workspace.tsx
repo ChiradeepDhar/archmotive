@@ -653,9 +653,16 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                 solution={solution}
                 starting={isChapter ? mission.newFiles : mission.starter}
                 mine={ws?.files ?? {}}
-                cumulative={isChapter}
                 forfeit={solutionForfeit}
                 dark={dark}
+                onApply={async (files) => {
+                  if (!ws || !requireSignIn("reset")) return;
+                  await saveCheckpoint("Before using the solution", true);
+                  const next = { ...ws.files, ...files };
+                  update({ files: next, activeFile: Object.keys(files).sort().find((f) => ws.files[f] !== files[f]) ?? ws.activeFile });
+                  setSolutionOpen(false);
+                  announce("The solution is in your project. Your previous code is saved as an automatic checkpoint. Run the scenario to complete the exercise.");
+                }}
                 onClose={() => setSolutionOpen(false)}
               />
             ) : compare ? (
