@@ -12,9 +12,11 @@ import { RunnerUnavailableError } from "@/engine/client";
 import { LabRunner } from "@/engine/lab/client";
 import type { DevResult } from "@/engine/lab/dev";
 import { changedFiles } from "@/engine/lab/patch";
+import { DELETED, KEEP, checkNewPath, filesIn, withOverlay } from "@/engine/lab/paths";
 import { LAB_RUNTIME_VERSION, type LabRequest, type TestRun } from "@/engine/lab/types";
 import type { VerifyResult } from "@/engine/lab/verify";
 import { ChangesPanel } from "@/lab/ChangesPanel";
+import { DeleteDialog } from "@/lab/DeleteDialog";
 import { FileTree } from "@/lab/FileTree";
 import { IncidentBrief } from "@/lab/IncidentBrief";
 import { LabResults } from "@/lab/LabResults";
@@ -34,7 +36,6 @@ import { SolutionConfirm, SolutionPanel } from "@/workspace/Solution";
 import { NotFound } from "./NotFound";
 
 const SPLIT_DEFAULT = 0.55;
-const NEW_FILE = /^(src|tests|scripts|docs)\/[\w./-]+\.(ts|js|md|json)$/;
 const TEST_TEMPLATE = `import { describe, expect, it } from "@lab/test";
 import { api, emails, provider, world } from "@lab/testing";
 
@@ -141,7 +142,7 @@ function LabInner({ lab }: { lab: Lab }) {
   const [active, setActive] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ line: number; at: number } | undefined>();
   const [saveState, setSaveState] = useState<"saved" | "unsaved" | "error">("saved");
-  const files = useMemo(() => ({ ...lab.starting, ...(overlay ?? {}) }), [lab.starting, overlay]);
+  const files = useMemo(() => withOverlay(lab.starting, overlay ?? {}), [lab.starting, overlay]);
   const paths = useMemo(() => Object.keys(files).sort(), [files]);
   const changes = useMemo(() => changedFiles(lab.starting, files), [lab.starting, files]);
   const changed = useMemo(() => new Set(changes.map((c) => c.path)), [changes]);
@@ -151,7 +152,8 @@ function LabInner({ lab }: { lab: Lab }) {
     db.getWorkspace(wsKey).then((w) => {
       if (!live) return;
       setOverlay(w?.files ?? {});
-      const first = w?.activeFile && (w.activeFile in lab.starting || w.files[w.activeFile] !== undefined) ? w.activeFile : "README.md" in lab.starting ? "README.md" : Object.keys(lab.starting).sort()[0];
+      const have = withOverlay(lab.starting, w?.files ?? {});
+      const first = w?.activeFile && w.activeFile in have ? w.activeFile : "README.md" in have ? "README.md" : Object.keys(have).sort()[0];
       setTabs([first]);
       setActive(first);
     });
@@ -173,14 +175,17 @@ function LabInner({ lab }: { lab: Lab }) {
     return () => window.clearTimeout(saveTimer.current);
   }, [overlay, active, wsKey, owner, lab.slug]);
 
+  /** Changes files; null deletes one (a starting file is marked deleted, a file you created is dropped). */
   const writeFiles = useCallback(
     (writes: Record<string, string | null>) => {
       setSaveState("unsaved");
       setOverlay((o) => {
         const next = { ...(o ?? {}) };
         for (const [path, text] of Object.entries(writes)) {
-          if (text === null || text === lab.starting[path]) delete next[path];
-          else next[path] = text;
+          if (text === lab.starting[path]) delete next[path];
+          else if (text !== null) next[path] = text;
+          else if (path in lab.starting) next[path] = DELETED;
+          else delete next[path];
         }
         return next;
       });
@@ -198,6 +203,13 @@ function LabInner({ lab }: { lab: Lab }) {
     setTabs(rest);
     if (active === path) setActive(rest[rest.length - 1] ?? null);
   };
+  // A deleted file's tab closes with it.
+  useEffect(() => {
+    if (overlay === null) return;
+    setTabs((t) => (t.every((p) => p in files) ? t : t.filter((p) => p in files)));
+    setActive((a) => (a === null || a in files ? a : (tabs.filter((p) => p in files).pop() ?? null)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, overlay]);
 
   // Monaco: every source file is a model, so navigation works across the repository.
   useEffect(() => {
@@ -243,21 +255,25 @@ function LabInner({ lab }: { lab: Lab }) {
   // ---------------------------------------------------------------- terminal, tests and requests
   const [entries, setEntries] = useState<TerminalEntry[]>([]);
   const [busy, setBusy] = useState<false | "terminal" | "requests" | "submit">(false);
-  const [testRun, setTestRun] = useState<TestRun | null>(null);
+  const [testRun, setTestRun] = useState<{ run: TestRun; notes: string[] } | null>(null);
   const [dev, setDev] = useState<DevResult | null>(null);
   const failed = (e: unknown) => (e instanceof RunnerUnavailableError ? e.message : `The lab runtime failed: ${e instanceof Error ? e.message : String(e)}`);
 
   const runCommand = async (command: string) => {
     if (!requireSignIn("run")) return;
     const id = Date.now();
+    if (/^history\s*$/.test(command)) {
+      const past = entries.map((e) => e.command);
+      return setEntries((list) => [...list.slice(-49), { id, command, output: past.map((c, i) => `${String(i + 1).padStart(5)}  ${c}`).join("\n"), exitCode: 0 }]);
+    }
     setEntries((list) => [...list.slice(-49), { id, command, output: "", exitCode: null }]);
     setBusy("terminal");
     try {
       const r = await runner.exec(command, files, lab.starting);
-      setEntries((list) => list.map((e) => (e.id === id ? { ...e, output: r.output, exitCode: r.exitCode } : e)));
+      setEntries((list) => list.map((e) => (e.id === id ? { ...e, output: r.output, exitCode: r.exitCode, panel: r.panel } : e)));
       if (r.clear) setEntries([]);
       if (r.writes) writeFiles(r.writes);
-      if (r.tests) setTestRun(r.tests);
+      if (r.tests) setTestRun({ run: r.tests, notes: r.notes ?? [] });
     } catch (e) {
       setEntries((list) => list.map((x) => (x.id === id ? { ...x, output: failed(e), exitCode: 1 } : x)));
     } finally {
@@ -367,24 +383,32 @@ function LabInner({ lab }: { lab: Lab }) {
     }
   };
 
-  // ---------------------------------------------------------------- new files
+  // ---------------------------------------------------------------- new and deleted files
   const [newFile, setNewFile] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
-  const addFile = () => {
-    const path = (newFile ?? "").trim().replace(/^\.\//, "");
-    if (!NEW_FILE.test(path)) return setNewFileError("Use a path such as tests/regressions/my-fix.test.ts");
-    if (path in files) return setNewFileError("That file already exists");
-    writeFiles({ [path]: /\.test\.(ts|js)$/.test(path) ? TEST_TEMPLATE : "" });
+  const newFileCheck = newFile === null ? null : checkNewPath(newFile, files);
+  const addFile = (path = newFile ?? "") => {
+    const check = checkNewPath(path, files);
+    if (check.error) return setNewFileError(check.error);
+    writeFiles({ [check.path]: /\.(test|spec)\.(ts|js)$/.test(check.path) ? TEST_TEMPLATE : "" });
     setNewFile(null);
     setNewFileError(null);
-    open(path);
+    open(check.path);
+  };
+
+  const [deleting, setDeleting] = useState<{ path: string; folder: boolean } | null>(null);
+  const deletingPaths = deleting ? (deleting.folder ? filesIn(files, deleting.path) : [deleting.path]).filter((p) => !KEEP.has(p)) : [];
+  const confirmDelete = () => {
+    writeFiles(Object.fromEntries(deletingPaths.map((p) => [p, null])));
+    announce(deletingPaths.length === 1 ? `Deleted ${deletingPaths[0]}.` : `Deleted ${deleting?.path}/ (${deletingPaths.length} files).`);
+    setDeleting(null);
   };
 
   if (overlay === null) return <div role="status" className="p-8 text-sm text-muted">Opening {lab.title}…</div>;
   const bottomTabs: { id: BottomTab; label: string }[] = [
     { id: "terminal", label: "Terminal" },
     { id: "requests", label: "Requests" },
-    { id: "tests", label: testRun ? `Tests ${testRun.passed}/${testRun.passed + testRun.failed}` : "Tests" },
+    { id: "tests", label: testRun ? `Tests ${testRun.run.passed}/${testRun.run.passed + testRun.run.failed}` : "Tests" },
     { id: "changes", label: `Changes${changes.length ? ` (${changes.length})` : ""}` },
     ...(result ? [{ id: "results" as const, label: result.verify.verdict === "passed" ? "Results ✓" : "Results" }] : []),
   ];
@@ -452,26 +476,54 @@ function LabInner({ lab }: { lab: Lab }) {
                   </button>
                 ) : (
                   <form className="m-1 space-y-1" onSubmit={(e) => (e.preventDefault(), addFile())}>
-                    <label htmlFor="lab-new-file" className="sr-only">
-                      New file path
+                    <label htmlFor="lab-new-file" className="text-[11px] text-muted">
+                      New file path. Folders in the path are created with it.
                     </label>
-                    <input id="lab-new-file" autoFocus value={newFile} onChange={(e) => (setNewFile(e.target.value), setNewFileError(null))} onKeyDown={(e) => e.key === "Escape" && setNewFile(null)} className="h-7 w-full rounded border border-line bg-panel-2 px-2 font-mono text-xs" aria-invalid={!!newFileError} />
-                    {newFileError && (
-                      <p role="alert" className="text-[11px] text-bad">
-                        {newFileError}
-                      </p>
-                    )}
-                    <div className="flex gap-1">
+                    <input
+                      id="lab-new-file"
+                      autoFocus
+                      value={newFile}
+                      onChange={(e) => (setNewFile(e.target.value), setNewFileError(null))}
+                      onKeyDown={(e) => e.key === "Escape" && setNewFile(null)}
+                      placeholder="tests/regressions/my-fix.test.ts"
+                      spellCheck={false}
+                      className="h-7 w-full rounded border border-line bg-panel-2 px-2 font-mono text-xs"
+                      aria-invalid={!!newFileError}
+                      aria-describedby="lab-new-file-help"
+                    />
+                    <div id="lab-new-file-help" aria-live="polite">
+                      {newFileError ? (
+                        <p role="alert" className="text-[11px] text-bad">
+                          {newFileError}
+                        </p>
+                      ) : (
+                        newFileCheck?.note && <p className={cx("text-[11px]", newFileCheck.suggest ? "text-warn" : "text-muted")}>{newFileCheck.note}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
                       <Button size="sm" type="submit">
                         Create
                       </Button>
+                      {!newFileError && newFileCheck?.suggest && !checkNewPath(newFileCheck.suggest, files).error && (
+                        <Button size="sm" type="button" variant="secondary" onClick={() => addFile(newFileCheck.suggest)}>
+                          Create {newFileCheck.suggest.slice(newFileCheck.suggest.lastIndexOf("/") + 1)}
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" type="button" onClick={() => setNewFile(null)}>
                         Cancel
                       </Button>
                     </div>
                   </form>
                 )}
-                <FileTree paths={paths} active={active} changed={changed} onOpen={(p) => open(p)} />
+                <FileTree
+                  paths={paths}
+                  active={active}
+                  changed={changed}
+                  keep={KEEP}
+                  onOpen={(p) => open(p)}
+                  onNewFile={(dir) => (setNewFile(`${dir}/`), setNewFileError(null))}
+                  onDelete={(path, folder) => (KEEP.has(path) ? announce(`${path} stays: the services can't start without it.`) : setDeleting({ path, folder }))}
+                />
               </div>
             )}
             {left === "search" && <RepoSearch files={files} onOpen={open} />}
@@ -543,7 +595,7 @@ function LabInner({ lab }: { lab: Lab }) {
                   <Tabs label="Tools" value={bottom} onChange={setBottom} tabs={bottomTabs} />
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto">
-                  {bottom === "terminal" && <Terminal entries={entries} busy={busy === "terminal"} onRun={(c) => void runCommand(c)} onClear={() => setEntries([])} />}
+                  {bottom === "terminal" && <Terminal entries={entries} busy={busy === "terminal"} onRun={(c) => void runCommand(c)} onClear={() => setEntries([])} onPanel={setBottom} />}
                   {bottom === "requests" && (
                     <RequestsPanel
                       files={files}
@@ -554,8 +606,8 @@ function LabInner({ lab }: { lab: Lab }) {
                       onReset={() => void devCall(async () => (await runner.reset(), runner.status(files)))}
                     />
                   )}
-                  {bottom === "tests" && <TestsPanel run={testRun} busy={busy === "terminal"} onRun={() => void runTests()} onOpen={open} />}
-                  {bottom === "changes" && <ChangesPanel starting={lab.starting} files={files} dark={dark} onRevert={(p) => writeFiles({ [p]: lab.starting[p] ?? null })} />}
+                  {bottom === "tests" && <TestsPanel run={testRun?.run ?? null} notes={testRun?.notes ?? []} busy={busy === "terminal"} onRun={() => void runTests()} onOpen={open} />}
+                  {bottom === "changes" && <ChangesPanel starting={lab.starting} files={files} dark={dark} onRevert={(p) => (p in lab.starting ? writeFiles({ [p]: lab.starting[p] }) : setDeleting({ path: p, folder: false }))} />}
                   {bottom === "results" && result && <LabResults result={result.verify} submittedAt={result.submittedAt} writeupRecorded={result.submittedAt !== null} />}
                 </div>
               </>
@@ -565,6 +617,7 @@ function LabInner({ lab }: { lab: Lab }) {
       </div>
       <Protection userId={account && !account.expired ? account.id : null} announce={announce} />
       {submitOpen && <SubmitDialog lab={lab} draft={writeup} changedCount={changes.length} busy={busy === "submit"} onDraft={setWriteup} onCancel={() => setSubmitOpen(false)} onSubmit={(w) => void submit(w)} />}
+      {deleting && deletingPaths.length > 0 && <DeleteDialog target={deleting} paths={deletingPaths} starting={lab.starting} onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />}
       {solutionAsk && <SolutionConfirm title={lab.title} lab busy={solutionBusy} error={solutionError} onCancel={() => setSolutionAsk(false)} onConfirm={() => void openSolution(true)} />}
     </div>
   );

@@ -15,7 +15,8 @@ import { ChecksError, LabChecks, type CheckOutcome } from "./checks";
 import { applyDiff, changedFiles, unifiedDiff } from "./patch";
 import { compileRepo } from "./process";
 import { LabSession } from "./session";
-import { isTestFile, runTests } from "./tests";
+import { isTestCode, isTestFile } from "./paths";
+import { runTests } from "./tests";
 import { LabCodeError, type LabFiles, type TestRun } from "./types";
 import { sha256 } from "./world";
 
@@ -84,15 +85,21 @@ export function verifyLab(qjs: QuickJSWASMModule, input: { starting: LabFiles; f
     const byKind = (k: string) => meta.checks.filter((c) => c.kind === k);
     const fixed = byKind("reproducer").map((c) => runCheck(c.id, meta.baseSeed));
 
-    // The repository's own tests, in their starting versions: editing a test does not excuse the code.
-    const originalTests = Object.fromEntries(Object.entries(input.starting).filter(([p]) => isTestFile(p)));
-    const asStarted = { ...Object.fromEntries(Object.entries(graded).filter(([p]) => !isTestFile(p))), ...originalTests };
-    const original = runTests(qjs, asStarted);
+    // Application code from one version, test code (tests and their helpers) from another.
+    const mix = (app: LabFiles, tests: LabFiles) => ({
+      ...Object.fromEntries(Object.entries(app).filter(([p]) => !isTestCode(p))),
+      ...Object.fromEntries(Object.entries(tests).filter(([p]) => isTestCode(p))),
+    });
+
+    // The repository's own tests, with their helpers, in their starting versions: editing a test or a helper does not excuse the code.
+    const original = runTests(qjs, mix(graded, input.starting));
     const kept = byKind("regression").map((c) => runCheck(c.id, meta.baseSeed));
 
     const variants = meta.variantSeeds.flatMap((seed) => [...byKind("reproducer"), ...byKind("variant")].map((c) => runCheck(c.id, seed)));
 
-    // Proof: the learner's new or changed tests must fail on the starting code and pass on theirs.
+    // Proof: the learner's new or changed tests, with their helpers, must fail on the starting
+    // application code and pass on theirs. A test that fails on the starting code only because it
+    // imports a file the fix adds proves nothing about the bug.
     const proofFiles = result.changed.filter((c) => c.kind !== "deleted" && isTestFile(c.path)).map((c) => c.path);
     let proof: { ok: boolean; summary: string };
     let proofOnStart: TestRun | undefined;
@@ -101,16 +108,20 @@ export function verifyLab(qjs: QuickJSWASMModule, input: { starting: LabFiles; f
       proof = { ok: false, summary: "Add or change a test (a *.test.ts file) that fails on the starting code and passes with your fix." };
     } else {
       const only = (files: LabFiles) => Object.fromEntries(Object.entries(files).filter(([p]) => !isTestFile(p) || proofFiles.includes(p)));
-      proofOnStart = runTests(qjs, only({ ...input.starting, ...Object.fromEntries(proofFiles.map((p) => [p, graded[p]])) }));
+      proofOnStart = runTests(qjs, only(mix(input.starting, graded)));
       proofOnFix = runTests(qjs, only(graded));
-      const failsOnStart = proofOnStart.failed > 0;
+      const unloadable = proofOnStart.files.filter((f) => f.status === "error" && /Cannot find module/.test(f.error?.message ?? ""));
+      const failsOnStart = proofOnStart.failed - unloadable.length > 0;
       const passesOnFix = proofOnFix.failed === 0 && proofOnFix.passed > 0;
+      const one = proofFiles.length === 1;
       proof = {
         ok: failsOnStart && passesOnFix,
         summary: !failsOnStart
-          ? `Your test${proofFiles.length === 1 ? "" : "s"} (${proofFiles.join(", ")}) also pass${proofFiles.length === 1 ? "es" : ""} on the starting code, so ${proofFiles.length === 1 ? "it does" : "they do"} not catch the bug.`
+          ? unloadable.length
+            ? `${unloadable.map((f) => f.file).join(", ")} can't load on the starting code (${unloadable[0].error?.message}), so it doesn't show the bug. Test the behaviour through code that exists before your fix: the API, services or workers.`
+            : `Your test${one ? "" : "s"} (${proofFiles.join(", ")}) also pass${one ? "es" : ""} on the starting code, so ${one ? "it does" : "they do"} not catch the bug.`
           : !passesOnFix
-            ? `Your test${proofFiles.length === 1 ? "" : "s"} still fail${proofFiles.length === 1 ? "s" : ""} with your fix.`
+            ? `Your test${one ? "" : "s"} still fail${one ? "s" : ""} with your fix.`
             : `${proofFiles.join(", ")} fails on the starting code and passes with your fix.`,
       };
     }

@@ -3,6 +3,7 @@
 // submissions are a record only their owner can add to or read.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
+import { DELETED } from "@/engine/lab/paths";
 import { migratedDb, runAs, type Role } from "./harness";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -75,6 +76,13 @@ describe("lab workspaces", () => {
       await db.query(`insert into public.checkpoints (id, workspace_key, label, files, created_at) values ('cp_lab0001', $1, 'Before using the solution', '{}', now())`, [LAB]);
     });
     await expect(as("authenticated", A, () => db.query(`insert into public.workspaces (key, files, seed, updated_at) values ('lab:Bad Key', '{}', 1, now())`))).rejects.toThrow(/workspaces_key_check/);
+  });
+
+  it("keep the marker for a deleted starting file", async () => {
+    const files = { "src/services/confirmation.ts": DELETED, "tests/regressions/fix.test.ts": "// mine" };
+    await as("authenticated", A, () => db.query(`update public.workspaces set files = $2 where key = $1`, [LAB, JSON.stringify(files)]));
+    const r = await as("authenticated", A, () => db.query<{ files: Record<string, string> }>(`select files from public.workspaces where key = $1`, [LAB]));
+    expect(r.rows[0].files).toEqual(files);
   });
 });
 

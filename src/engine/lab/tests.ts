@@ -1,11 +1,12 @@
 // Running a repository's test files. Each file gets a fresh world and process, with the services
 // started first, as a CI job would; results stream back per test so a stuck test loses nothing.
 import type { QuickJSWASMModule } from "quickjs-emscripten-core";
+import { isTestFile } from "./paths";
 import { compileRepo, locate, type CompiledRepo } from "./process";
 import { LabSession } from "./session";
 import { LabCodeError, type LabFiles, type LabLimits, type TestFileResult, type TestRun } from "./types";
 
-export const isTestFile = (path: string) => /\.(test|spec)\.(ts|js)$/.test(path);
+export { isTestFile };
 
 export function testFiles(files: LabFiles, pattern = ""): string[] {
   const p = pattern.trim().toLowerCase();

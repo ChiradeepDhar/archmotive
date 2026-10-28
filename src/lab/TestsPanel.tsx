@@ -1,8 +1,8 @@
 import type { TestRun } from "@/engine/lab/types";
 import { Button, StatusIcon } from "@/ui/kit";
 
-/** The latest test run, per file and per test. A failure links to its line. */
-export function TestsPanel({ run, busy, onRun, onOpen }: { run: TestRun | null; busy: boolean; onRun: () => void; onOpen: (path: string, line: number) => void }) {
+/** The latest test run, per file and per test, with what it means. A failure links to its line. */
+export function TestsPanel({ run, notes, busy, onRun, onOpen }: { run: TestRun | null; notes: string[]; busy: boolean; onRun: () => void; onOpen: (path: string, line: number) => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col text-xs">
       <div className="flex items-center gap-2 border-b border-line p-2">
@@ -17,7 +17,12 @@ export function TestsPanel({ run, busy, onRun, onOpen }: { run: TestRun | null; 
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">
-        {!run && <p className="text-muted">Run the tests here or with npm test in the terminal. Your own new test files (*.test.ts) run too.</p>}
+        {!run && <p className="text-muted">Run the tests here or with npm test in the terminal. Test files are the ones ending in .test.ts or .test.js, including the ones you add.</p>}
+        {notes.map((n) => (
+          <p key={n} className="mb-2 rounded border border-line bg-panel-2 p-2 text-ink/85">
+            {n}
+          </p>
+        ))}
         {run?.files.map((f) => (
           <div key={f.file} className="mb-2">
             <div className="flex items-center gap-1.5 font-mono font-semibold">
