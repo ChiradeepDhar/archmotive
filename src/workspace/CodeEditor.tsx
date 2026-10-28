@@ -61,6 +61,10 @@ export function syncLabModels(files: Record<string, string>) {
       strict: false,
     });
     ts.typescriptDefaults.addExtraLib(['declare module "@lab/*";', 'declare module "node:*";', ""].join("\n"), "file:///__lab_platform.d.ts");
+    // By default the TypeScript worker only receives the file being edited, so every import of another
+    // file looks missing ("Cannot find module"). Send it every model, so imports resolve across the repository.
+    ts.typescriptDefaults.setEagerModelSync(true);
+    ts.javascriptDefaults.setEagerModelSync(true);
   }
   for (const [path, text] of Object.entries(files)) {
     if (!/\.(ts|js)$/.test(path)) continue;
@@ -174,6 +178,20 @@ export function pasteIntoFocusedEditor(text: string): boolean {
 
 /** `scope` keeps the models of different diffs of the same file apart. */
 export function SourceDiff({ original, modified, path, dark, scope = "compare" }: { original: string; modified: string; path: string; dark: boolean; scope?: string }) {
+  const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+  // The wrapper disposes the models before detaching them, which Monaco reports as an error
+  // ("TextModel got disposed before DiffEditorWidget model got reset"). Detach first, then dispose:
+  // this cleanup runs before the wrapper's, which then finds no models left to dispose.
+  useEffect(
+    () => () => {
+      const e = diffRef.current;
+      const models = e?.getModel();
+      e?.setModel(null);
+      models?.original.dispose();
+      models?.modified.dispose();
+    },
+    [],
+  );
   return (
     <DiffEditor
       original={original}
@@ -183,6 +201,7 @@ export function SourceDiff({ original, modified, path, dark, scope = "compare" }
       modifiedModelPath={`inmemory://${scope}-after/${path}`}
       theme={dark ? "am-ink" : "am-pearl"}
       options={{ ...OPTIONS, readOnly: true, renderSideBySide: true, originalEditable: false }}
+      onMount={(e) => (diffRef.current = e)}
     />
   );
 }

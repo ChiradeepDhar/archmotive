@@ -16,7 +16,8 @@ export function ChangesPanel({ starting, files, dark, onRevert }: { starting: Re
         {changes.map((c) => (
           <li key={c.path}>
             <button type="button" onClick={() => setPicked(c.path)} className={cx("flex w-full items-center gap-1 rounded px-2 py-1 text-left font-mono", current === c.path ? "bg-panel-2 text-ink" : "text-muted hover:text-ink")}>
-              <span className="truncate">{c.path}</span>
+              <span className={cx("truncate", c.kind === "deleted" && "line-through")}>{c.path}</span>
+              {c.kind !== "modified" && <span className="shrink-0 rounded bg-panel-2 px-1 text-[10px] text-muted">{c.kind === "added" ? "new" : "deleted"}</span>}
               <span className="ml-auto shrink-0">
                 <span className="text-ok">+{c.added}</span> <span className="text-bad">−{c.removed}</span>
               </span>
@@ -38,7 +39,7 @@ export function ChangesPanel({ starting, files, dark, onRevert }: { starting: Re
               <span className="font-mono">{current}</span>
               <span className="text-muted">starting code ← → yours</span>
               <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onRevert(current)}>
-                {starting[current] === undefined ? "Delete this new file" : "Revert this file"}
+                {starting[current] === undefined ? "Delete this new file" : files[current] === undefined ? "Restore this file" : "Revert this file"}
               </Button>
             </div>
             <div className="min-h-0 flex-1">

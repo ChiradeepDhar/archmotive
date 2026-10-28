@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/ui/kit";
 
+type Panel = "requests" | "tests" | "changes";
+
 export interface TerminalEntry {
   id: number;
   command: string;
   output: string;
   exitCode: number | null;
+  /** The panel that does what the command asked for (e.g. Requests for npm start). */
+  panel?: Panel;
 }
+
+const PANEL_LABEL: Record<Panel, string> = { requests: "Open the Requests panel", tests: "Open the Tests panel", changes: "Open Changes" };
 
 /**
  * The lab terminal. Simulated: commands run against the repository in the browser (see
  * src/engine/lab/shell.ts), never on a machine. ↑/↓ walk the history.
  */
-export function Terminal({ entries, busy, onRun, onClear }: { entries: TerminalEntry[]; busy: boolean; onRun: (command: string) => void; onClear: () => void }) {
+export function Terminal({ entries, busy, onRun, onClear, onPanel }: { entries: TerminalEntry[]; busy: boolean; onRun: (command: string) => void; onClear: () => void; onPanel: (panel: Panel) => void }) {
   const [line, setLine] = useState("");
   const [cursor, setCursor] = useState<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -34,13 +40,18 @@ export function Terminal({ entries, busy, onRun, onClear }: { entries: TerminalE
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#120f1a] font-mono text-xs text-[#e9e3f5]">
       <div className="min-h-0 flex-1 overflow-auto px-3 py-2" role="log" aria-label="Terminal output" aria-live="polite">
-        {!entries.length && <p className="text-[#a497bb]">Simulated terminal: commands run against this repository in your browser. Try npm test, npm run reproduce, grep -n "webhook" src, or help.</p>}
+        {!entries.length && <p className="text-[#a497bb]">Simulated terminal: commands run against this repository in your browser. The services are already running (send them requests from the Requests panel). Try npm test, grep -n "webhook" src, git status, or help.</p>}
         {entries.map((e) => (
           <div key={e.id} className="mb-2">
             <div>
               <span className="text-[#9dd6b0]">$</span> {e.command}
             </div>
             {e.exitCode === null ? <div className="text-[#a497bb]">running…</div> : <pre className={cx("whitespace-pre-wrap break-words", e.exitCode ? "text-[#ffb4a8]" : "")}>{e.output}</pre>}
+            {e.panel && (
+              <button type="button" onClick={() => onPanel(e.panel!)} className="mt-1 rounded border border-white/20 px-2 py-0.5 text-[#c9b8ff] hover:bg-white/10">
+                {PANEL_LABEL[e.panel]} →
+              </button>
+            )}
           </div>
         ))}
         <div ref={end} />
