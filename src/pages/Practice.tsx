@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { CatalogEntry } from "@/content";
 import { useApp } from "@/app/AppContext";
+import { forfeited } from "@/app/xp";
 import { useContent } from "@/app/ContentContext";
 import { isChapterUnlocked, isDrillUnlocked } from "@/app/progress";
 import { Badge, Button, StatusIcon, cx } from "@/ui/kit";
@@ -173,6 +174,7 @@ function PracticeInner() {
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
                     {e.premium && <Badge tone="accent" className="ml-2">Premium</Badge>}
+                    {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>
                   </td>
                   <td className="px-3 py-2.5">

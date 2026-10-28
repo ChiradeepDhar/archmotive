@@ -32,7 +32,7 @@ describe("coach request validation", () => {
     ["an oversized project", { ...base, mode: "ask", question: "?", files: { "src/a.js": "x".repeat(MAX.codeBytes + 1) } }],
     ["too many files", { ...base, mode: "ask", question: "?", files: Object.fromEntries(Array.from({ length: MAX.files + 1 }, (_, i) => [`src/f${i}.js`, ""])) }],
     ["a review before passing", { ...base, mode: "review", run: failing }],
-    ["an editorial before passing", { ...base, mode: "editorial", run: null }],
+    ["the retired editorial mode", { ...base, mode: "editorial", run: null }],
     ["an explanation without a step", { ...base, mode: "explain", run: failing }],
   ])("rejects %s", (_what, body) => {
     expect(parseRequest(body).ok).toBe(false);

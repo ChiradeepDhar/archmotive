@@ -97,14 +97,24 @@ export default function CodeEditor({
   );
 }
 
-export function SourceDiff({ original, modified, path, dark }: { original: string; modified: string; path: string; dark: boolean }) {
+/** Pastes text into whichever editor has keyboard focus, as a normal paste (one undo step). False when none has focus. */
+export function pasteIntoFocusedEditor(text: string): boolean {
+  const active = document.activeElement;
+  const editor = monaco.editor.getEditors().find((e) => e.hasTextFocus() || (!!active && e.getContainerDomNode().contains(active)));
+  if (!editor || editor.getOption(monaco.editor.EditorOption.readOnly)) return false;
+  editor.trigger("keyboard", "paste", { text, pasteOnNewLine: false, multicursorText: null, mode: null });
+  return true;
+}
+
+/** `scope` keeps the models of different diffs of the same file apart. */
+export function SourceDiff({ original, modified, path, dark, scope = "compare" }: { original: string; modified: string; path: string; dark: boolean; scope?: string }) {
   return (
     <DiffEditor
       original={original}
       modified={modified}
       language={lang(path)}
-      originalModelPath={`inmemory://before/${path}`}
-      modifiedModelPath={`inmemory://after/${path}`}
+      originalModelPath={`inmemory://${scope}-before/${path}`}
+      modifiedModelPath={`inmemory://${scope}-after/${path}`}
       theme={dark ? "am-ink" : "am-pearl"}
       options={{ ...OPTIONS, readOnly: true, renderSideBySide: true, originalEditable: false }}
     />

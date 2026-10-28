@@ -109,8 +109,3 @@ export async function askCoach(req: CoachRequest, onText: (chunk: string) => voi
   }
 }
 
-/** The known approaches for an exercise the learner has passed. No model involved. */
-export async function getEditorial(req: CoachRequest): Promise<{ reference?: Record<string, string>; alternative?: Record<string, string> } | null> {
-  const res = await call({ ...req, mode: "editorial" });
-  return ((await res.json()) as { solutions: { reference?: Record<string, string>; alternative?: Record<string, string> } | null }).solutions;
-}

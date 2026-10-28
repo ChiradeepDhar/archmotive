@@ -45,8 +45,13 @@ Implemented and working:
   ledger and refunds, step by step, opening where a check failed, with gauges, time-travel database state and a jump
   to the handler in the editor. Two versions replay side by side in comparisons.
 
-- **Premium and AI coach (early access).** A hint ladder, step explanations, solution reviews (Claude Opus 5.5) and
-  editorials, behind entitlements and hard spending caps. Off and free until switched on. See `docs/AI_COACH.md`.
+- **Solutions with a points rule.** Every exercise has a Solution button: a written walkthrough, the starting code
+  next to the fix, an alternative approach, and a comparison with your code. Opening it before solving means that
+  exercise awards no points; the server records the reveal.
+- **Workspace protection.** Inside a workspace, copying stays in the workspace, printing is blank, leaving the
+  window covers the screen, and a faint watermark carries a short account code. A deterrent, not a guarantee.
+- **Premium and AI coach (early access).** A hint ladder, step explanations and solution reviews (Claude Opus 5.5),
+  behind entitlements and hard spending caps. Off and free until switched on. See `docs/AI_COACH.md`.
 
 Not implemented yet (week 4 of the zero-cost plan): nightly backups, error reporting, and payments.
 

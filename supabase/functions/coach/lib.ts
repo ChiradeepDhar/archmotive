@@ -4,7 +4,7 @@
 
 export const MODEL = "claude-opus-5-5";
 
-export type CoachMode = "hint" | "explain" | "review" | "ask" | "editorial";
+export type CoachMode = "hint" | "explain" | "review" | "ask";
 
 export interface RunSummary {
   verdict: "passed" | "failed" | "error";
@@ -27,9 +27,9 @@ export interface CoachRequest {
 /** Defaults; each can be overridden by an Edge Function secret (see index.ts). */
 export const LIMITS = { dailyRequests: 25, monthlyRequests: 100, dailyBudgetUsd: 2, minIntervalMs: 4000 };
 export const MAX = { codeBytes: 64 * 1024, files: 20, runBytes: 16 * 1024, question: 2000 };
-export const MAX_TOKENS: Record<Exclude<CoachMode, "editorial">, number> = { hint: 6000, explain: 6000, ask: 6000, review: 12000 };
+export const MAX_TOKENS: Record<CoachMode, number> = { hint: 6000, explain: 6000, ask: 6000, review: 12000 };
 
-const MODES: CoachMode[] = ["hint", "explain", "review", "ask", "editorial"];
+const MODES: CoachMode[] = ["hint", "explain", "review", "ask"];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
@@ -53,7 +53,7 @@ export function parseRequest(raw: unknown): { ok: true; value: CoachRequest } | 
     if (bytes(JSON.stringify(run)) > MAX.runBytes) return { ok: false, error: "The run summary is too large." };
   }
   const summary = (run ?? null) as RunSummary | null;
-  if ((mode === "review" || mode === "editorial") && summary?.verdict !== "passed") return { ok: false, error: "Reviews and editorials open once your solution passes." };
+  if (mode === "review" && summary?.verdict !== "passed") return { ok: false, error: "Reviews open once your solution passes." };
   if (mode === "explain" && !summary?.step) return { ok: false, error: "Choose a step to explain." };
   return {
     ok: true,
@@ -100,7 +100,7 @@ export function costMicroUsd(model: string, u: Usage): number {
 }
 
 /** The most one request can cost: every prompt token written to the cache, and the full output allowance. */
-export function reserveMicroUsd(mode: Exclude<CoachMode, "editorial">, promptChars: number): number {
+export function reserveMicroUsd(mode: CoachMode, promptChars: number): number {
   return Math.ceil(Math.ceil(promptChars / 3) * WORST.input * 2 + MAX_TOKENS[mode] * WORST.output);
 }
 
@@ -114,7 +114,7 @@ How you coach:
 - Write plain text: short paragraphs, "-" bullets, inline code in backticks. No headings, no HTML, no tables.
 - Keep answers under 180 words, except reviews (under 400).`;
 
-const MODE_TASK: Record<Exclude<CoachMode, "editorial">, (r: CoachRequest) => string> = {
+const MODE_TASK: Record<CoachMode, (r: CoachRequest) => string> = {
   hint: (r) =>
     ({
       1: "Hint level 1 of 3: give one guiding question or observation that points the learner at the evidence that matters. At most three sentences. No code.",
@@ -162,7 +162,7 @@ export function learnerMessage(r: CoachRequest): string {
         .join("\n")
     : "The learner has not run this code yet.";
   return [
-    `Task: ${MODE_TASK[r.mode as Exclude<CoachMode, "editorial">](r)}`,
+    `Task: ${MODE_TASK[r.mode](r)}`,
     run,
     `<learner_code>\n${files(r.files)}\n</learner_code>`,
     r.question ? `<learner_question>\n${r.question}\n</learner_question>` : "",

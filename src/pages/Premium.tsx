@@ -10,13 +10,13 @@ const FREE = [
   "The incident replay: watch your service step by step",
   "Seeded variations, checkpoints and replay comparisons",
   "Progress synced across your devices",
+  "Solutions with a written walkthrough (opening one before you solve means no points for that exercise)",
 ];
 
 const PREMIUM = [
   "AI coach: a three-rung hint ladder that never hands you the fix",
   "Explain any step: why your service answered the way it did",
   "Senior-engineer review once your solution passes",
-  "Editorials: the reference and an alternative approach, after you pass",
   "Premium tracks as they are released",
 ];
 
@@ -27,7 +27,7 @@ export function Premium() {
 
   return (
     <div className="am-app-page am-premium-page">
-      <PageHeader eyebrow="PREMIUM · EARLY ACCESS" title={<>A second pair <em>of eyes.</em></>} description="Practice stays free. Premium adds a coach that understands your code and your run, plus editorials after you solve an exercise. It is not on sale yet." />
+      <PageHeader eyebrow="PREMIUM · EARLY ACCESS" title={<>A second pair <em>of eyes.</em></>} description="Practice stays free. Premium adds a coach that understands your code and your run, and reviews what you wrote once it passes. It is not on sale yet." />
 
       <div className="am-plan-grid">
         <Panel className="am-plan-card">

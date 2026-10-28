@@ -5,7 +5,7 @@ import { compact } from "@/engine/scenario";
 import type { ProjectFiles, RunTrace } from "@/engine/types";
 import type { Mission } from "@/content";
 import { useApp } from "@/app/AppContext";
-import { CoachError, askCoach, getEditorial, usePremium, type CoachRequest } from "@/app/premium";
+import { CoachError, askCoach, usePremium, type CoachRequest } from "@/app/premium";
 import { Button, cx } from "@/ui/kit";
 
 type Ask = Pick<CoachRequest, "mode" | "hintLevel" | "question">;
@@ -33,7 +33,7 @@ function Upsell({ interested, onInterest }: { interested: boolean; onInterest: (
       <ul className="list-disc space-y-1 pl-4 text-xs text-muted">
         <li>A three-step hint ladder: a nudge, where to look, then the concept. It never hands you the fix.</li>
         <li>"Explain this step": why your service answered the way it did at the moment it broke.</li>
-        <li>After you pass: a senior-engineer review and the editorial with two known approaches.</li>
+        <li>After you pass: a senior-engineer review of your solution.</li>
       </ul>
       <p className="text-xs">Premium is in early access and not on sale yet.</p>
       {interested ? (
@@ -61,7 +61,6 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
   const [error, setError] = useState<CoachError | null>(null);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [question, setQuestion] = useState("");
-  const [editorial, setEditorial] = useState<Awaited<ReturnType<typeof getEditorial>> | undefined>();
   const abort = useRef<AbortController | null>(null);
   const run = useMemo(() => (shown ? summarise(shown.trace, shown.result) : null), [shown]);
   const exerciseId = mission.kind === "chapter" ? mission.id : `drill:${mission.id}`;
@@ -69,7 +68,6 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
   // A new run starts a new conversation: hints climb again from the first rung.
   useEffect(() => {
     setHintsUsed(0);
-    setEditorial(undefined);
   }, [run?.headline, shown?.trace.seed]);
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -107,17 +105,6 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
     }
   };
 
-  const showEditorial = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setEditorial(await getEditorial({ mode: "editorial", exerciseId, revision, files, run }));
-    } catch (e) {
-      setError(e instanceof CoachError ? e : new CoachError(String(e), "network"));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const failed = run && run.verdict !== "passed";
   const passed = run?.verdict === "passed";
@@ -146,9 +133,6 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
           <Button size="sm" variant="primary" disabled={busy} onClick={() => ask({ mode: "review" })}>
             Review my solution
           </Button>
-          <Button size="sm" disabled={busy} onClick={showEditorial}>
-            Show the editorial
-          </Button>
         </div>
       )}
       <form
@@ -176,26 +160,6 @@ export function Coach({ mission, revision, files, shown }: { mission: Mission; r
       {error && (
         <div role="alert" className={cx("rounded-md p-2.5", error.problem === "disabled" ? "bg-panel-2 text-muted" : "bg-warn-soft text-warn")}>
           {error.message}
-        </div>
-      )}
-      {editorial !== undefined && (
-        <div className="space-y-2">
-          <div className="font-medium">Editorial: known approaches</div>
-          {!editorial && <p className="text-muted">No editorial is published for this exercise yet.</p>}
-          {editorial &&
-            (["reference", "alternative"] as const).map((k) =>
-              editorial[k] ? (
-                <details key={k} open={k === "reference"}>
-                  <summary className="cursor-pointer">{k === "reference" ? "Reference approach" : "An alternative approach"}</summary>
-                  {Object.entries(editorial[k]!).map(([path, text]) => (
-                    <div key={path} className="mt-1">
-                      <div className="font-mono text-muted">{path}</div>
-                      <pre className="max-h-64 overflow-auto rounded bg-panel-2 p-2 font-mono text-[11px]">{text}</pre>
-                    </div>
-                  ))}
-                </details>
-              ) : null,
-            )}
         </div>
       )}
       <p className="text-[11px] text-muted">

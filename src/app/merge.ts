@@ -1,6 +1,6 @@
 // Pure merge rules used by guest-to-account migration and by cloud sync.
 // Nothing a learner earned is lost, and nothing is counted twice.
-import { XP_RULES } from "./xp";
+import { XP_RULES, forfeited } from "./xp";
 import {
   localWorkspaceKey,
   remoteWorkspaceKey,
@@ -37,15 +37,21 @@ function mergeMap<K extends string | number>(a: Record<K, Entry>, b: Record<K, E
 
 const xp = (id: (typeof XP_RULES)[number]["id"]) => XP_RULES.find((r) => r.id === id)!.xp;
 
-/** XP is derived from what was earned, so merged progress never double-counts. */
+/**
+ * XP is derived from what was earned, so merged progress never double-counts. An exercise whose
+ * solution was opened before it was solved (a "reveal:<exercise id>" milestone) earns nothing.
+ * Chapter n's exercise id is "ch<n>".
+ */
 export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "milestones">): number {
-  const done = (m: Record<string, Entry>) => Object.values(m).filter((e) => e.status === "completed").length;
+  const counts = (id: string) => !forfeited(p, id);
+  const done = (m: Record<string, Entry>, id: (k: string) => string) =>
+    Object.entries(m).filter(([k, e]) => e.status === "completed" && counts(id(k))).length;
   const keys = Object.keys(p.milestones);
   return (
-    done(p.chapters as Record<string, Entry>) * xp("chapter") +
-    done(p.drills) * xp("drill") +
-    keys.filter((k) => k.startsWith("fix:")).length * xp("fix") +
-    keys.filter((k) => k.startsWith("robust:")).length * xp("robust")
+    done(p.chapters as Record<string, Entry>, (n) => `ch${n}`) * xp("chapter") +
+    done(p.drills, (slug) => `drill:${slug}`) * xp("drill") +
+    keys.filter((k) => k.startsWith("fix:") && counts(k.slice("fix:".length))).length * xp("fix") +
+    keys.filter((k) => k.startsWith("robust:") && counts(k.slice("robust:".length))).length * xp("robust")
   );
 }
 

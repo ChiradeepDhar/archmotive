@@ -27,6 +27,7 @@ import {
   type ProgressRec,
 } from "./store";
 import { AUTH_CALLBACK_PATH, fetchAuthSettings, supabase } from "./supabase";
+import { fetchUnsolvedReveals, withReveals } from "./solutions";
 import { GOOGLE_NONCE_KEY, GOOGLE_STATE_KEY, googleAuthorizeUrl, googleClientId, randomToken, sha256Hex } from "./googleSignIn";
 import { SyncEngine, supabaseRemote, type SyncStatus } from "./sync";
 
@@ -253,6 +254,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const accountHasProject = (await db.ownerData(accountOwner)).runs.some((r) => r.workspaceKey === workspaceKey(accountOwner, "project"));
           if (live) setMigration({ accountHasProject });
         }
+      }
+      // Solutions opened before solving, possibly on another device, cost this account those points.
+      const reveals = await fetchUnsolvedReveals(sb);
+      if (live && reveals.length) {
+        const p = await db.getProgress(accountOwner);
+        const next = withReveals(p, reveals);
+        if (next !== p) await db.putProgress({ ...next, updatedAt: Date.now() });
       }
       if (!live) return;
       await reloadProgress();
