@@ -1,9 +1,9 @@
 // Archmotive AI coach (premium), a Supabase Edge Function.
 //
 // 1. Accepts only allowed browser origins and a signed-in learner's token.
-// 2. Loads the exercise (and, for reviews and editorials, the answer keys) from the database with the
-//    service role. The browser never supplies exercise content and never receives answer keys,
-//    except in an editorial after the learner reports a pass.
+// 2. Loads the exercise (and, for reviews, the answer keys) from the database with the service role.
+//    The browser never supplies exercise content and never receives answer keys from here; solutions
+//    reach learners only through reveal_solution(), which records the reveal.
 // 3. Reserves the worst-case cost in Postgres (per-user and global caps), streams Claude's reply as
 //    server-sent events, then settles the real cost. Only counts are stored, never code or prompts.
 //
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   if (!parsed.ok) return json(400, { error: "invalid", message: parsed.error });
   const r = parsed.value;
 
-  // ai_reserve checks the entitlement again inside the database; this early check keeps editorials honest too.
+  // ai_reserve checks the entitlement again inside the database; this early check answers quickly.
   const { data: ent } = await admin.from("entitlements").select("valid_until").eq("user_id", user.id).maybeSingle();
   const premium = !!ent && (ent.valid_until === null || new Date(ent.valid_until as string).getTime() > Date.now());
   if (!premium) return json(403, { error: "not_premium", message: REFUSAL_COPY.not_premium.message });
@@ -54,13 +54,9 @@ Deno.serve(async (req) => {
   const { data: version } = await admin.from("exercise_versions").select("body").eq("exercise_id", r.exerciseId).eq("revision", r.revision).maybeSingle();
   if (!version) return json(404, { error: "missing", message: "That exercise version does not exist." });
 
-  const needsAnswers = r.mode === "review" || r.mode === "editorial";
-  const solutions = needsAnswers
+  const solutions = r.mode === "review"
     ? ((await admin.from("exercise_solutions").select("files").eq("exercise_id", r.exerciseId).eq("revision", r.revision).maybeSingle()).data?.files ?? null)
     : null;
-
-  // Editorials need no model: the known approaches, after a pass. Free to run.
-  if (r.mode === "editorial") return json(200, { solutions });
 
   if (env("AI_ENABLED") !== "true" || !env("ANTHROPIC_API_KEY")) return json(503, { error: "disabled", message: "The AI coach is not switched on yet." });
 

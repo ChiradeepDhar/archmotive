@@ -5,3 +5,9 @@ export const XP_RULES = [
   { id: "fix", label: "First fix in a mission: a failing check now passes", xp: 10 },
   { id: "robust", label: "Pass a chapter under five seed variations", xp: 25 },
 ] as const;
+
+/** The milestone that marks an exercise whose solution was opened before it was solved. Keys are exercise ids: "ch3", "drill:party-limits". */
+export const revealKey = (exerciseId: string) => `reveal:${exerciseId}`;
+
+/** Whether this exercise awards no points because its solution was opened before it was solved. */
+export const forfeited = (p: { milestones: Record<string, number> }, exerciseId: string) => p.milestones[revealKey(exerciseId)] !== undefined;

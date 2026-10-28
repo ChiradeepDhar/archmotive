@@ -38,6 +38,10 @@ Run these the same way, in order, after `0001`:
    Visitor analytics and RBAC: apply migrations `0005` through `0008`, then follow
    [VISITOR_ANALYTICS.md](VISITOR_ANALYTICS.md) and [RBAC.md](RBAC.md). Only the single `admin` role has
    `analytics.read`; other signed-in users default to `learner` and see no analytics controls or page.
+   Solutions: apply `0009_solution_reveals.sql`. It adds editorials to `exercise_solutions`, the
+   `solution_reveals` record, and `reveal_solution()`, the only way a browser gets an answer key: signed in,
+   recorded once, at most 30 new reveals per user per day. Apply it before deploying the app version with the
+   Solution button, and before merging content that publishes editorials.
 3. Give the publisher a password. Generate a long random one in your password manager, then in the SQL editor run
    `alter role content_publisher with password '<the password>';`. Do not paste it anywhere else.
 4. **Project Settings → Database → Connection string → Session pooler**: copy the URI and change its user to

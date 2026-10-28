@@ -41,6 +41,11 @@ export function Privacy() {
           Your code, notes, checkpoints, run summaries and progress are stored in your browser and, once you sign in, in your account so they sync. Each
           workspace keeps its newest 50 runs and 30 automatic checkpoints. Code runs in your browser; it is never executed on our servers.
         </p>
+        <p className="mt-2">
+          When you open a solution, we record which exercise, when, and whether you had already solved it, because that decides whether the exercise
+          still awards points. Inside a workspace, a faint watermark shows a short code from your account id and the date. It is drawn on your screen
+          only; nothing about it is sent or stored.
+        </p>
       </Section>
 
       <Section title="Premium and the AI coach">

@@ -7,14 +7,13 @@ The coach is a Premium feature. It reads the exercise, the learner's code and th
 - **Explain this step:** why the service answered the way it did where it broke.
 - **Review my solution**, once it passes: what is solid, the risks the checks do not cover, and the trade-offs
   against the known approaches.
-- **Editorial**, once it passes: the reference and an alternative approach. No model is involved, so it costs nothing.
 
 ## Cost: $0 until you switch it on
 
 | State | What happens | Cost |
 | --- | --- | --- |
 | Function not deployed | Coach tab explains it is not available | $0 |
-| Deployed, no API key | Editorials work; coach replies say "not switched on yet" | $0 |
+| Deployed, no API key | Coach replies say "not switched on yet" | $0 |
 | `ANTHROPIC_API_KEY` + `AI_ENABLED=true` | Coach replies, within the caps below | about 5¢ per hint, about 8¢ per review |
 
 Model: **Claude Opus 5.5**, with adaptive thinking, `effort: "medium"`, and prompt caching for the coaching
@@ -63,8 +62,8 @@ When payments arrive, a payment provider's webhook (an Edge Function using the s
   counts and costs (`ai_usage`), never code or questions. The Premium page and Coach tab say so.
 - Learner text is placed in delimited data blocks, and the coaching policy treats it as data, never as
   instructions. Replies are shown as plain text, never as HTML.
-- Answer keys reach the model only for reviews of a passing solution, and reach the learner only in editorials
-  after a reported pass. Grading happens in the learner's browser, so a "pass" is self-reported: a learner who fakes
-  it only spoils their own practice.
+- Answer keys reach the model only for reviews of a passing solution. Learners get solutions only through the free
+  Solution button (`reveal_solution()`, migration 0009), never from this function. Grading happens in the learner's
+  browser, so a "pass" is self-reported: a learner who fakes it only spoils their own practice.
 - The function accepts only `https://archmotive.pages.dev`, its preview subdomains and localhost, and only
   signed-in learners. The cost functions `ai_reserve` and `ai_settle` are executable only by the service role.

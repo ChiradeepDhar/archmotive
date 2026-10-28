@@ -355,3 +355,35 @@
   .am-content-state { margin: 30px 16px; padding: 25px; }
 }
 @media (max-width: 390px) { .am-app-brand > span { display: none; } .am-app-nav-link { font-size: 10px; padding-inline: 6px; } }
+
+/* Workspace content protection (src/workspace/Protection.tsx). A deterrent, not a security boundary. */
+.am-watermark {
+  position: fixed;
+  inset: -10vh -10vw;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-content: space-around;
+  row-gap: 9vh;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  transform: rotate(-24deg);
+  opacity: 0.07;
+  color: var(--am-ink);
+  font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+.am-watermark span { text-align: center; }
+.am-protecting .am-protect-text,
+.am-protecting .am-workspace-brief { -webkit-user-select: none; user-select: none; }
+.am-protecting .am-workspace-brief :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+@media print {
+  html.am-protecting body > * { display: none !important; }
+  html.am-protecting body::before {
+    content: "Printing is disabled in Archmotive workspaces.";
+    display: block;
+    padding: 3rem;
+    font: 16px system-ui, sans-serif;
+  }
+}

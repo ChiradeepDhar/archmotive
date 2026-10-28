@@ -33,6 +33,10 @@ import { Brief, type BriefTab } from "@/workspace/Brief";
 import { Results, type ResultTab } from "@/workspace/Results";
 import { Compare } from "@/workspace/Compare";
 import { Coach } from "@/workspace/Coach";
+import { Protection } from "@/workspace/Protection";
+import { SolutionConfirm, SolutionPanel } from "@/workspace/Solution";
+import { SolutionError, forfeited, revealSolution, withReveals, type RevealedSolution } from "@/app/solutions";
+import { supabase } from "@/app/supabase";
 
 const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
 
@@ -141,7 +145,7 @@ interface Shown {
 }
 
 function WorkspaceInner({ mission }: { mission: Mission }) {
-  const { owner, setProgress, prefs, announce, ready, requireSignIn } = useApp();
+  const { owner, progress, setProgress, prefs, announce, ready, requireSignIn, syncNow, account, cloud } = useApp();
   const content = useContent();
   const catalog = content.catalog as Catalog;
   const [params] = useSearchParams();
@@ -170,6 +174,11 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const [cpLabel, setCpLabel] = useState<string | null>(null);
   const [newFile, setNewFile] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
+  const [solution, setSolution] = useState<RevealedSolution | null>(null);
+  const [solutionOpen, setSolutionOpen] = useState(false);
+  const [solutionAsk, setSolutionAsk] = useState(false);
+  const [solutionBusy, setSolutionBusy] = useState(false);
+  const [solutionError, setSolutionError] = useState<string | null>(null);
   const [briefOpen, setBriefOpen] = useState(true);
   const [split, setSplit] = useState(0.52);
   const splitHost = useRef<HTMLDivElement>(null);
@@ -384,6 +393,41 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
     setNewFile(null);
     setNewFileError(null);
   };
+  // Running or comparing takes the lower pane back from the solution.
+  useEffect(() => {
+    if (shown || compare) setSolutionOpen(false);
+  }, [shown, compare]);
+
+  const solved = isChapter ? progress.chapters[mission.number]?.status === "completed" : progress.drills[mission.id]?.status === "completed";
+  const solutionForfeit = forfeited(progress, mId);
+
+  // Opening a solution: before solving, ask first, because the exercise then awards no points.
+  const openSolution = async (confirmed: boolean) => {
+    if (!requireSignIn("solution")) return;
+    if (solution) return (setSolutionOpen(true), setCompare(null));
+    if (!solved && !solutionForfeit && !confirmed) return (setSolutionError(null), setSolutionAsk(true));
+    const sb = supabase();
+    if (!sb) return;
+    setSolutionBusy(true);
+    setSolutionError(null);
+    try {
+      // A pass made on this device must reach the server first, or it would count as an unsolved reveal.
+      if (solved) await syncNow().catch(() => undefined);
+      const s = await revealSolution(sb, mId);
+      if (!s.solvedBefore) await setProgress(withReveals(await db.getProgress(owner), [{ exerciseId: mId, at: Date.parse(s.revealedAt) || Date.now() }]));
+      setSolution(s);
+      setSolutionAsk(false);
+      setSolutionOpen(true);
+      setCompare(null);
+    } catch (e) {
+      const message = e instanceof SolutionError ? e.message : "The solution could not be loaded. Try again.";
+      if (solutionAsk) setSolutionError(message);
+      else announce(message);
+    } finally {
+      setSolutionBusy(false);
+    }
+  };
+
   const handlerFiles = new Set(Object.values(HANDLER_FILES));
   const removeFile = async (path: string) => {
     if (!ws || handlerFiles.has(path)) return;
@@ -469,6 +513,18 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                 Save
               </Button>
             </form>
+          )}
+          {cloud && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void openSolution(false)}
+              disabled={solutionBusy}
+              aria-label={solved ? "Solution (solved: viewing costs nothing)" : solutionForfeit ? "Solution (already viewed)" : "Solution (viewing before solving forfeits this exercise's points)"}
+              title={solved ? "You've solved this. Viewing the solution costs nothing." : solutionForfeit ? "You've viewed this solution. This exercise awards no points." : "Viewing the solution before solving means this exercise awards no points."}
+            >
+              <span aria-hidden="true">{solved ? "✓" : solutionForfeit ? "◐" : "🔒"}</span> Solution
+            </Button>
           )}
           <Button size="sm" variant="ghost" onClick={reset} disabled={!ws || resettable.length === 0} title={resettable.length ? "Restore the starting code (your current code is checkpointed first)" : "This chapter added no files. Restore a checkpoint instead."}>
             Reset
@@ -591,7 +647,18 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
           />
 
           <div className="flex min-h-0 flex-1 flex-col bg-panel">
-            {compare ? (
+            {solutionOpen && solution ? (
+              <SolutionPanel
+                title={mission.title}
+                solution={solution}
+                starting={isChapter ? mission.newFiles : mission.starter}
+                mine={ws?.files ?? {}}
+                cumulative={isChapter}
+                forfeit={solutionForfeit}
+                dark={dark}
+                onClose={() => setSolutionOpen(false)}
+              />
+            ) : compare ? (
               <Compare mission={mission} seed={ws?.seed ?? 1} before={compare.before} after={compare.after} dark={dark} onClose={() => setCompare(null)} />
             ) : (
               <>
@@ -605,7 +672,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                     {stress && (
                       <div className={cx("rounded-md p-2.5 text-xs", stress.failedSeeds.length ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
                         Passed {stress.passed} of {stress.total} seeded variations.
-                        {stress.failedSeeds.length ? ` Failing seeds: ${stress.failedSeeds.join(", ")}; the first failure is shown below.` : isChapter ? " Robust: +25 XP the first time." : ""}
+                        {stress.failedSeeds.length ? ` Failing seeds: ${stress.failedSeeds.join(", ")}; the first failure is shown below.` : isChapter ? (solutionForfeit ? " Robust. No points: the solution was viewed first." : " Robust: +25 XP the first time.") : ""}
                       </div>
                     )}
                     {fixes && fixes.kind === "fix" && !completed && (
@@ -617,7 +684,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                       <div className="am-pop rounded-md border border-ok/40 bg-ok-soft p-3 text-sm">
                         <div className="font-semibold text-ok">
                           {completed.anticipated ? "Your implementation already handled this situation." : `${isChapter ? "Chapter" : "Drill"} complete.`}
-                          {prefs.showXp && <span className="ml-2 text-xs font-normal">+{completed.xp} XP</span>}
+                          {prefs.showXp && <span className="ml-2 text-xs font-normal">{completed.forfeited ? "0 XP · solution viewed" : `+${completed.xp} XP`}</span>}
                         </div>
                         <div className="mt-2 grid gap-3 text-xs text-ink md:grid-cols-3">
                           <div>
@@ -708,6 +775,8 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
           </div>
         </div>
       </div>
+      <Protection userId={account && !account.expired ? account.id : null} announce={announce} />
+      {solutionAsk && <SolutionConfirm title={mission.title} busy={solutionBusy} error={solutionError} onCancel={() => setSolutionAsk(false)} onConfirm={() => void openSolution(true)} />}
     </div>
   );
 }

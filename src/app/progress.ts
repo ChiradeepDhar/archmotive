@@ -3,7 +3,7 @@ import { chaptersOf, drillsOf, type Catalog, type CatalogEntry, type Mission } f
 import type { ConceptId } from "@/engine/scenario";
 import type { GradeResult } from "@/engine/grade";
 import type { ProgressRec, RunRec } from "./store";
-import { XP_RULES } from "./xp";
+import { XP_RULES, forfeited } from "./xp";
 export { XP_RULES } from "./xp";
 
 export const dateKey = (ms: number, timeZone: string) => {
@@ -36,7 +36,7 @@ export const MILESTONES: Record<string, string> = {
 
 export type Celebration =
   | { kind: "fix"; checks: string[] }
-  | { kind: "completed"; mission: Mission; xp: number; anticipated: boolean }
+  | { kind: "completed"; mission: Mission; xp: number; anticipated: boolean; /** The solution was opened before solving, so no points. */ forfeited: boolean }
   | { kind: "milestone"; id: string; label: string };
 
 export function isChapterUnlocked(p: ProgressRec, n: number) {
@@ -76,6 +76,9 @@ export function applyRun(
   milestone("first-run");
 
   const missionKey = mission.kind === "chapter" ? mission.id : `drill:${mission.id}`;
+  // Opening the solution before solving forfeits every point this exercise could award.
+  const lost = forfeited(p, missionKey);
+  const award = (id: (typeof XP_RULES)[number]["id"]) => (lost ? 0 : xpFor(id));
   if (previousRun && previousRun.scenarioId === result.scenarioId && previousRun.scenarioVersion === result.scenarioVersion) {
     const before = new Map(previousRun.checks.map((c) => [c.id, c.status]));
     const fixed = result.checks.filter((c) => c.status === "passed" && before.get(c.id) === "failed").map((c) => c.title);
@@ -83,7 +86,7 @@ export function applyRun(
       out.push({ kind: "fix", checks: fixed });
       if (!p.milestones[`fix:${missionKey}`]) {
         p.milestones[`fix:${missionKey}`] = now;
-        p.xp += xpFor("fix");
+        p.xp += award("fix");
       }
       milestone("first-fix");
     }
@@ -95,8 +98,8 @@ export function applyRun(
       if (entry.status !== "completed") {
         const anticipated = !previousRun && mission.number > 1;
         p.chapters[mission.number] = { ...entry, status: "completed", completedAt: now, anticipated };
-        p.xp += xpFor("chapter");
-        out.push({ kind: "completed", mission, xp: xpFor("chapter"), anticipated });
+        p.xp += award("chapter");
+        out.push({ kind: "completed", mission, xp: award("chapter"), anticipated, forfeited: lost });
         milestone("first-chapter");
         if (anticipated) milestone("anticipated");
         const track = chaptersOf(cat).filter((c) => c.trackId === mission.trackId);
@@ -106,8 +109,8 @@ export function applyRun(
       const entry = p.drills[mission.id] ?? { status: "in_progress", startedAt: now };
       if (entry.status !== "completed") {
         p.drills[mission.id] = { ...entry, status: "completed", completedAt: now };
-        p.xp += xpFor("drill");
-        out.push({ kind: "completed", mission, xp: xpFor("drill"), anticipated: false });
+        p.xp += award("drill");
+        out.push({ kind: "completed", mission, xp: award("drill"), anticipated: false, forfeited: lost });
       }
     }
   }
@@ -119,7 +122,7 @@ export function applyRobust(prev: ProgressRec, chapter: { id: string }, now: num
   if (prev.milestones[key]) return { progress: prev, awarded: false };
   const p = structuredClone(prev);
   p.milestones[key] = now;
-  p.xp += xpFor("robust");
+  if (!forfeited(p, chapter.id)) p.xp += xpFor("robust");
   if (!p.milestones.robust) p.milestones.robust = now;
   return { progress: p, awarded: true };
 }

@@ -25,7 +25,7 @@ function productionHeaders(): Record<string, string> {
 
 // Development only (dev server and `vite preview`, never the deployed site): with
 // VITE_CONTENT_SOURCE=local the app reads exercises from the content repository's last build
-// instead of the registry. Answer keys are stripped, exactly as the registry withholds them.
+// instead of the registry. Answer keys and editorials are stripped, exactly as the registry withholds them.
 function localContentRegistry(): Plugin {
   const file = process.env.CONTENT_REGISTRY_FILE ?? fileURLToPath(new URL("../aftermerge-content/dist/registry.json", import.meta.url));
   const serve: Connect.NextHandleFunction = (req, res, next) => {
@@ -34,8 +34,11 @@ function localContentRegistry(): Plugin {
       res.statusCode = 404;
       return res.end("No registry build. Run `npm test` in aftermerge-content.");
     }
-    const reg = JSON.parse(readFileSync(file, "utf8")) as { exercises: { solutions?: unknown }[] };
-    for (const e of reg.exercises) delete e.solutions;
+    const reg = JSON.parse(readFileSync(file, "utf8")) as { exercises: { solutions?: unknown; editorial?: unknown }[] };
+    for (const e of reg.exercises) {
+      delete e.solutions;
+      delete e.editorial;
+    }
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(reg));
   };
