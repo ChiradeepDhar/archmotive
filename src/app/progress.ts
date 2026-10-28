@@ -32,6 +32,7 @@ export const MILESTONES: Record<string, string> = {
   robust: "Passed a chapter under five seed variations",
   "three-days": "Practised on three days in one week",
   "track-complete": "Completed The Booking Service That Keeps Growing",
+  "first-lab": "Fixed your first incident in a real repository",
 };
 
 export type Celebration =
@@ -210,4 +211,26 @@ export function dailyRecommendation(p: ProgressRec, runs: RunRec[], now: number,
     seed: dailySeed(day, drill.slug),
     reason: fresh.length ? "Rotating through drills you have unlocked and not yet completed." : "You have completed every unlocked drill; today's variation uses new conditions.",
   };
+}
+
+/**
+ * A lab submission was graded. A passing one completes the lab (once) and earns the lab's points,
+ * unless its solution was opened before it was solved.
+ */
+export function applyLabResult(prev: ProgressRec, lab: { id: string; slug: string }, passed: boolean, now: number, timeZone: string): { progress: ProgressRec; completed: { xp: number; forfeited: boolean } | null } {
+  const p: ProgressRec = structuredClone(prev);
+  const labs = (p.labs ??= {});
+  const today = dateKey(now, timeZone);
+  if (!p.practiceDays.includes(today)) p.practiceDays = [...p.practiceDays, today].slice(-400);
+  const entry = labs[lab.slug] ?? { status: "in_progress" as const, startedAt: now };
+  if (!passed || entry.status === "completed") {
+    labs[lab.slug] = entry;
+    return { progress: p, completed: null };
+  }
+  labs[lab.slug] = { ...entry, status: "completed", completedAt: now };
+  const lost = forfeited(p, lab.id);
+  const xp = lost ? 0 : xpFor("lab");
+  p.xp += xp;
+  if (!p.milestones["first-lab"]) p.milestones["first-lab"] = now;
+  return { progress: p, completed: { xp, forfeited: lost } };
 }

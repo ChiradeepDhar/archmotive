@@ -17,6 +17,7 @@ import { RequirePermission } from "./authz/guards";
 import { installVisitorAnalytics } from "./analytics/tracker";
 
 const Workspace = lazy(() => import("./pages/Workspace"));
+const LabWorkspace = lazy(() => import("./pages/LabWorkspace"));
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
 const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.Premium })));
@@ -49,6 +50,15 @@ const router = createBrowserRouter([
     element: (
       <Suspense fallback={<Loading />}>
         <Workspace />
+      </Suspense>
+    ),
+    errorElement: <RouteError />,
+  },
+  {
+    path: "/lab/:labSlug",
+    element: (
+      <Suspense fallback={<Loading />}>
+        <LabWorkspace />
       </Suspense>
     ),
     errorElement: <RouteError />,

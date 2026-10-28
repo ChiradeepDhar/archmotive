@@ -42,7 +42,7 @@ const xp = (id: (typeof XP_RULES)[number]["id"]) => XP_RULES.find((r) => r.id ==
  * solution was opened before it was solved (a "reveal:<exercise id>" milestone) earns nothing.
  * Chapter n's exercise id is "ch<n>".
  */
-export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "milestones">): number {
+export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "labs" | "milestones">): number {
   const counts = (id: string) => !forfeited(p, id);
   const done = (m: Record<string, Entry>, id: (k: string) => string) =>
     Object.entries(m).filter(([k, e]) => e.status === "completed" && counts(id(k))).length;
@@ -50,6 +50,7 @@ export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "milest
   return (
     done(p.chapters as Record<string, Entry>, (n) => `ch${n}`) * xp("chapter") +
     done(p.drills, (slug) => `drill:${slug}`) * xp("drill") +
+    done(p.labs ?? {}, (slug) => `lab:${slug}`) * xp("lab") +
     keys.filter((k) => k.startsWith("fix:") && counts(k.slice("fix:".length))).length * xp("fix") +
     keys.filter((k) => k.startsWith("robust:") && counts(k.slice("robust:".length))).length * xp("robust")
   );
@@ -62,6 +63,7 @@ export function mergeProgress(a: ProgressRec, b: ProgressRec, owner = a.owner): 
     owner,
     chapters: mergeMap(a.chapters, b.chapters),
     drills: mergeMap(a.drills, b.drills),
+    labs: mergeMap(a.labs ?? {}, b.labs ?? {}),
     practiceDays: [...new Set([...a.practiceDays, ...b.practiceDays])].sort().slice(-400),
     milestones,
     xp: 0,
@@ -101,7 +103,7 @@ export function planGuestMigration(guest: OwnerData, account: OwnerData, account
   for (const w of guest.workspaces) {
     const target = rekey(w.key);
     const remoteKey = remoteWorkspaceKey(w.key);
-    const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} drill`;
+    const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} ${w.kind === "lab" ? "lab" : "drill"}`;
     const current = existing.get(remoteKey);
     if (current && !worked.has(remoteKey)) {
       if (JSON.stringify(current.files) !== JSON.stringify(w.files)) {

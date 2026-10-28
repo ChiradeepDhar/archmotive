@@ -5,7 +5,8 @@ import { supabase } from "@/app/supabase";
 import { db } from "@/app/store";
 import { JUDGE_API_VERSION } from "@/engine/judge-runtime";
 import type { ScenarioMeta } from "@/engine/scenario";
-import type { Catalog, CatalogEntry, Mission } from "./types";
+import { LAB_RUNTIME_VERSION } from "@/engine/lab/types";
+import type { Catalog, CatalogEntry, Lab, Mission } from "./types";
 
 export interface ExerciseRecord {
   id: string;
@@ -40,18 +41,19 @@ export class ContentUnavailableError extends Error {
 // ------------------------------------------------------------------ sources
 
 const CATALOG_COLUMNS =
-  "id, track_id, kind, number, title, summary, focus, difficulty, concepts, minutes, prerequisite, premium, position, current_revision, scenario_id, scenario_version";
+  "id, track_id, kind, number, title, summary, focus, difficulty, level, concepts, minutes, prerequisite, premium, position, current_revision, scenario_id, scenario_version";
 const PAGE = 1000; // PostgREST's default row limit per request
 
 interface CatalogRow {
   id: string;
   track_id: string;
-  kind: "chapter" | "drill";
+  kind: "chapter" | "drill" | "lab";
   number: number | null;
   title: string;
   summary: string;
   focus: string | null;
   difficulty: number | null;
+  level?: "sde1" | "sde2" | null;
   concepts: string[];
   minutes: number;
   prerequisite: number | null;
@@ -62,7 +64,7 @@ interface CatalogRow {
   scenario_version: number;
 }
 
-const slugOf = (id: string) => (id.startsWith("drill:") ? id.slice("drill:".length) : id);
+const slugOf = (id: string) => id.replace(/^(drill|lab):/, "");
 
 export const entryFromRow = (r: CatalogRow): CatalogEntry => ({
   id: r.id,
@@ -74,6 +76,7 @@ export const entryFromRow = (r: CatalogRow): CatalogEntry => ({
   summary: r.summary,
   focus: r.focus,
   difficulty: r.difficulty,
+  level: r.level ?? null,
   concepts: r.concepts,
   minutes: r.minutes,
   prerequisite: r.prerequisite,
@@ -128,7 +131,8 @@ export interface RegistryFile {
   exercises: {
     id: string;
     trackId: string;
-    kind: "chapter" | "drill";
+    kind: "chapter" | "drill" | "lab";
+    level?: "sde1" | "sde2" | null;
     number: number | null;
     title: string;
     summary: string;
@@ -256,4 +260,26 @@ export function toMission(entry: CatalogEntry, rec: ExerciseRecord, kitSource: s
     revision: rec.revision,
     premium: entry.premium,
   } as unknown as Mission;
+}
+
+/** Loads a repository lab: its incident, checks and starting repository (verified against its hash). */
+export async function loadLab(src: ContentSource, entry: CatalogEntry): Promise<Lab> {
+  const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
+  try {
+    let rec = src.cacheable === false ? undefined : await db.getContent<ExerciseRecord>(key);
+    if (!rec) {
+      const fetched = await src.exercise(entry.id, entry.revision);
+      if (!fetched) throw entry.premium ? new ContentUnavailableError("This is a premium lab.", "locked") : new ContentUnavailableError("This lab is not available.", "missing");
+      rec = fetched;
+      if (src.cacheable !== false) await db.putContent(key, rec);
+    }
+    if (rec.body.code.judgeApi > LAB_RUNTIME_VERSION) throw new ContentUnavailableError("This lab needs a newer version of Archmotive. Reload the page to update.", "update");
+    const starting = JSON.parse(await loadModule(src, rec.kitHash)) as Record<string, string>;
+    const { code: _code, scenario: _scenario, ...body } = rec.body as unknown as Record<string, unknown>;
+    return { ...(body as unknown as Omit<Lab, "id" | "slug" | "starting" | "checksSource" | "trackId" | "revision" | "premium">), kind: "lab", id: entry.id, slug: entry.slug, starting, checksSource: rec.scenarioSource, trackId: entry.trackId, revision: rec.revision, premium: entry.premium };
+  } catch (e) {
+    if (e instanceof ContentUnavailableError) throw e;
+    if (isOffline(e)) throw new ContentUnavailableError("You are offline, and this lab has not been opened on this device before.", "offline");
+    throw new ContentUnavailableError(`The lab could not be loaded: ${e instanceof Error ? e.message : String(e)}`, "broken");
+  }
 }

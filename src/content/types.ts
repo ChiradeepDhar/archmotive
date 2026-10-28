@@ -49,6 +49,50 @@ export interface Drill extends MissionBase {
 
 export type Mission = Chapter | Drill;
 
+export type LabLevel = "sde1" | "sde2";
+
+export interface LabEvidence {
+  kind: "log" | "data" | "note";
+  title: string;
+  body: string;
+}
+
+/**
+ * A repository debugging lab: an incident in a realistic repository. The learner starts from
+ * `starting` (published as a content module), and the lab's protected checks (`checksSource`)
+ * grade their patch. Not a Mission: it runs on the lab runtime (src/engine/lab), not the simulator.
+ */
+export interface Lab {
+  kind: "lab";
+  /** Exercise id, "lab:harbour-duplicate-confirmations". */
+  id: string;
+  /** "harbour-duplicate-confirmations". */
+  slug: string;
+  title: string;
+  level: LabLevel;
+  minutes: number;
+  concepts: string[];
+  summary: string;
+  /** The incident as reported: symptoms and the ask, never the file to change. */
+  incident: string;
+  evidence: LabEvidence[];
+  /** How to reproduce it with the repository's own tools. */
+  reproduce: string;
+  hints: string[];
+  takeaways: string[];
+  /** Prompts for the write-up the learner submits with their fix. */
+  writeup: Record<"reproduction" | "rootCause" | "fix" | "validation", string>;
+  repo: { name: string; title: string; company?: string; files: number; lines: number };
+  /** Lab runtime version the content was written against. */
+  runtime: number;
+  starting: Record<string, string>;
+  checksSource: string;
+  checks: { id: string; title: string; kind: "reproducer" | "regression" | "variant"; description?: string }[];
+  trackId: string;
+  revision: number;
+  premium: boolean;
+}
+
 /** A catalog row: what lists, the dashboard and progress rules need, without the exercise itself. */
 export interface CatalogEntry {
   /** Mission id: "ch3" for chapters, "drill:webhook-storm" for drills. */
@@ -56,12 +100,14 @@ export interface CatalogEntry {
   /** The id inside the track: "ch3", "webhook-storm". */
   slug: string;
   trackId: string;
-  kind: "chapter" | "drill";
+  kind: "chapter" | "drill" | "lab";
   number: number | null;
   title: string;
   summary: string;
   focus: string | null;
   difficulty: number | null;
+  /** Labs only. */
+  level: LabLevel | null;
   concepts: string[];
   minutes: number;
   prerequisite: number | null;

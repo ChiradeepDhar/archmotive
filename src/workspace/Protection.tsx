@@ -151,7 +151,9 @@ function useWatermark(text: string) {
 
 function Shield({ onContinue }: { onContinue: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => panel.current?.querySelector("button")?.focus(), []);
+  useEffect(() => {
+    panel.current?.querySelector("button")?.focus();
+  }, []);
   return (
     <div ref={panel} className="am-shield fixed inset-0 z-[45] flex items-center justify-center bg-panel p-6" role="dialog" aria-modal="true" aria-labelledby="am-shield-title">
       <div className="max-w-sm text-center">

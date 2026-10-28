@@ -42,6 +42,9 @@ Run these the same way, in order, after `0001`:
    `solution_reveals` record, and `reveal_solution()`, the only way a browser gets an answer key: signed in,
    recorded once, at most 30 new reveals per user per day. Apply it before deploying the app version with the
    Solution button, and before merging content that publishes editorials.
+   Repository labs: apply `0010_repository_labs.sql` after 0009 and before content that publishes labs. It adds
+   the `lab` exercise kind and `level`, the `repo` content module kind, lab workspace keys, owner-only
+   `lab_submissions`, and lets `reveal_solution()` count a passing lab submission as solved.
 3. Give the publisher a password. Generate a long random one in your password manager, then in the SQL editor run
    `alter role content_publisher with password '<the password>';`. Do not paste it anywhere else.
 4. **Project Settings → Database → Connection string → Session pooler**: copy the URI and change its user to
