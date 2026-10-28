@@ -1,34 +1,46 @@
 import type { ReactNode } from "react";
 
 // A deliberately small Markdown renderer for editorials written in the content repo: ## and ###
-// headings, paragraphs, "-" lists, fenced code, `inline code` and **bold**. It builds React
-// elements, never HTML strings, so nothing in the text can become markup.
+// headings, paragraphs, "-" and "1." lists, fenced code (also indented under a list item),
+// `inline code` and **bold**. It builds React elements, never HTML strings, so nothing in the
+// text can become markup.
 
 export type Block =
   | { kind: "heading"; level: 2 | 3; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; items: string[] }
+  | { kind: "steps"; start: number; items: string[] }
   | { kind: "code"; lang: string; text: string };
+
+const FENCE = /^(\s*)```(\w*)\s*$/;
+const FENCE_END = /^\s*```\s*$/;
 
 export function parseMarkdown(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let para: string[] = [];
   let list: string[] | null = null;
+  let steps: { start: number; items: string[] } | null = null;
   const flush = () => {
     if (para.length) blocks.push({ kind: "paragraph", text: para.join(" ") });
     if (list) blocks.push({ kind: "list", items: list });
+    if (steps) blocks.push({ kind: "steps", ...steps });
     para = [];
     list = null;
+    steps = null;
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const fence = /^```(\w*)\s*$/.exec(line);
+    const fence = FENCE.exec(line);
     if (fence) {
       flush();
+      const indent = fence[1].length;
       const body: string[] = [];
-      for (i++; i < lines.length && !/^```\s*$/.test(lines[i]); i++) body.push(lines[i]);
-      blocks.push({ kind: "code", lang: fence[1], text: body.join("\n") });
+      for (i++; i < lines.length && !FENCE_END.test(lines[i]); i++) {
+        const lead = lines[i].length - lines[i].trimStart().length;
+        body.push(lines[i].slice(Math.min(indent, lead)));
+      }
+      blocks.push({ kind: "code", lang: fence[2], text: body.join("\n") });
       continue;
     }
     const heading = /^(#{2,3})\s+(.*)$/.exec(line);
@@ -37,9 +49,15 @@ export function parseMarkdown(source: string): Block[] {
       blocks.push({ kind: "heading", level: heading[1].length as 2 | 3, text: heading[2].trim() });
       continue;
     }
+    const step = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
+    if (step) {
+      if (para.length || list) flush();
+      (steps ??= { start: Number(step[1]), items: [] }).items.push(step[2]);
+      continue;
+    }
     const item = /^\s*[-*]\s+(.*)$/.exec(line);
     if (item) {
-      if (para.length) flush();
+      if (para.length || steps) flush();
       (list ??= []).push(item[1]);
       continue;
     }
@@ -47,11 +65,12 @@ export function parseMarkdown(source: string): Block[] {
       flush();
       continue;
     }
-    if (list && /^\s{2,}\S/.test(line)) {
-      list[list.length - 1] += ` ${line.trim()}`;
+    const open = list ?? steps?.items;
+    if (open && /^\s{2,}\S/.test(line)) {
+      open[open.length - 1] += ` ${line.trim()}`;
       continue;
     }
-    if (list) flush();
+    if (list || steps) flush();
     para.push(line.trim());
   }
   flush();
@@ -100,6 +119,14 @@ export function Markdown({ source, className }: { source: string; className?: st
                   <li key={j}>{inline(t)}</li>
                 ))}
               </ul>
+            );
+          case "steps":
+            return (
+              <ol key={i} start={b.start} className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed marker:font-semibold marker:text-accent">
+                {b.items.map((t, j) => (
+                  <li key={j}>{inline(t)}</li>
+                ))}
+              </ol>
             );
           case "code":
             return (

@@ -68,4 +68,14 @@ describe("editorial markdown", () => {
       { kind: "paragraph", text: "<script>alert(1)</script>" },
     ]);
   });
+
+  it("reads numbered steps, with code indented under a step", () => {
+    const blocks = parseMarkdown(["## Steps", "1. In `src/reservations.js`, add", "   a capacity check.", "   ```js", "   if (taken + seats > slot.capacity) {", "     return { ok: false };", "   }", "   ```", "2. Run the scenario."].join("\n"));
+    expect(blocks).toEqual([
+      { kind: "heading", level: 2, text: "Steps" },
+      { kind: "steps", start: 1, items: ["In `src/reservations.js`, add a capacity check."] },
+      { kind: "code", lang: "js", text: "if (taken + seats > slot.capacity) {\n  return { ok: false };\n}" },
+      { kind: "steps", start: 2, items: ["Run the scenario."] },
+    ]);
+  });
 });
