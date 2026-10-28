@@ -39,6 +39,10 @@ import { SolutionError, forfeited, revealSolution, withReveals, type RevealedSol
 import { supabase } from "@/app/supabase";
 
 const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
+/** The editor/results divider: the share of the height given to the editor. */
+const SPLIT_DEFAULT = 0.52;
+const SPLIT_MIN = 0.1;
+const SPLIT_MAX = 0.9;
 
 export default function Workspace() {
   return (
@@ -164,6 +168,8 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [runnerError, setRunnerError] = useState<string | null>(null);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
+  const [summaryHidden, setSummaryHidden] = useState(false);
+  useEffect(() => setSummaryHidden(false), [celebrations]);
   const [stress, setStress] = useState<{ passed: number; total: number; failedSeeds: number[] } | null>(null);
   const [checkpoints, setCheckpoints] = useState<CheckpointRec[]>([]);
   const [runs, setRuns] = useState<RunRec[]>([]);
@@ -180,7 +186,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
   const [solutionBusy, setSolutionBusy] = useState(false);
   const [solutionError, setSolutionError] = useState<string | null>(null);
   const [briefOpen, setBriefOpen] = useState(true);
-  const [split, setSplit] = useState(0.52);
+  const [split, setSplit] = useState(SPLIT_DEFAULT);
   const splitHost = useRef<HTMLDivElement>(null);
   const sessionFirst = useRef<Map<string, string> | null>(null);
 
@@ -444,7 +450,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       const r = host.getBoundingClientRect();
-      setSplit(Math.min(0.85, Math.max(0.2, (ev.clientY - r.top) / r.height)));
+      setSplit(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, (ev.clientY - r.top) / r.height)));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -635,18 +641,21 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
             aria-orientation="horizontal"
             aria-label="Resize editor and results"
             aria-valuenow={Math.round(split * 100)}
-            aria-valuemin={20}
-            aria-valuemax={85}
+            aria-valuemin={SPLIT_MIN * 100}
+            aria-valuemax={SPLIT_MAX * 100}
             tabIndex={0}
+            title="Drag to resize. Double-click to reset."
             onPointerDown={onSplitPointer}
+            onDoubleClick={() => setSplit(SPLIT_DEFAULT)}
             onKeyDown={(e) => {
-              if (e.key === "ArrowUp") setSplit((s) => Math.max(0.2, s - 0.05));
-              if (e.key === "ArrowDown") setSplit((s) => Math.min(0.85, s + 0.05));
+              if (e.key === "ArrowUp") setSplit((s) => Math.max(SPLIT_MIN, s - 0.05));
+              if (e.key === "ArrowDown") setSplit((s) => Math.min(SPLIT_MAX, s + 0.05));
             }}
-            className="h-1.5 shrink-0 cursor-row-resize border-y border-line bg-panel-2 hover:bg-accent-soft"
+            className="h-2 shrink-0 cursor-row-resize touch-none border-y border-line bg-panel-2 hover:bg-accent-soft"
           />
 
-          <div className="flex min-h-0 flex-1 flex-col bg-panel">
+          {/* The results pane scrolls as a whole, so a long run summary never squeezes the results out of view. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel">
             {solutionOpen && solution ? (
               <SolutionPanel
                 title={mission.title}
@@ -674,8 +683,19 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                     {runnerError}
                   </div>
                 )}
-                {(fixes || completed || milestones.length > 0 || stress) && (
-                  <div className="space-y-2 border-b border-line p-3">
+                {(fixes || completed || milestones.length > 0 || stress) && summaryHidden && (
+                  <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-xs text-muted">
+                    {completed ? `${isChapter ? "Chapter" : "Drill"} complete.` : "Run summary hidden."}
+                    <button type="button" className="text-accent underline" onClick={() => setSummaryHidden(false)}>
+                      Show summary
+                    </button>
+                  </div>
+                )}
+                {(fixes || completed || milestones.length > 0 || stress) && !summaryHidden && (
+                  <div className="relative shrink-0 space-y-2 border-b border-line p-3 pr-16">
+                    <button type="button" className="absolute right-3 top-2.5 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel-2 hover:text-ink" onClick={() => setSummaryHidden(true)} aria-label="Hide the run summary">
+                      Hide
+                    </button>
                     {stress && (
                       <div className={cx("rounded-md p-2.5 text-xs", stress.failedSeeds.length ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
                         Passed {stress.passed} of {stress.total} seeded variations.
@@ -748,7 +768,7 @@ function WorkspaceInner({ mission }: { mission: Mission }) {
                   </div>
                 )}
                 {shown ? (
-                  <div className="min-h-0 flex-1">
+                  <div className="flex min-h-[340px] flex-1 flex-col">
                     {shown.fromHistory && (
                       <div className="border-b border-line px-3 py-1 text-[11px] text-muted">
                         Showing your run from {new Date(shown.fromHistory).toLocaleString()}. Run again to see the current draft.

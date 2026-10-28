@@ -273,7 +273,7 @@ export function Results({
   const failedFirst = useMemo(() => [...result.checks].sort((a, b) => Number(a.status === "passed") - Number(b.status === "passed")), [result]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-3 py-1.5">
         <Tabs
           label="Run results"
