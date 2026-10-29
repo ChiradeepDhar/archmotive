@@ -1,0 +1,178 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { webcrypto } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { db, __setStorageForTests } from "@/app/store";
+import {
+  contentBase,
+  lessonPath,
+  searchLessons,
+  validCatalog,
+  validLesson,
+  readCatalog,
+  readLesson,
+  readAsset,
+} from "@/system-design/catalog";
+import { validArchitecture } from "@/system-design/graph-model";
+import { remainingSeconds } from "@/system-design/model";
+import { catalog, lessons, graph, fixtureFetch, hash } from "./fixtures";
+const base = "http://localhost/__academy/";
+if (process.env.ACADEMY_ARTIFACT_DIR)
+  it("accepts every independently built lesson using the actual reader schema", async () => {
+    const directory = resolve(process.env.ACADEMY_ARTIFACT_DIR!);
+    const current = JSON.parse(
+      await readFile(resolve(directory, "catalog.json"), "utf8"),
+    );
+    expect(validCatalog(current)).toBe(true);
+    for (const entry of current.lessons) {
+      const body = await readFile(resolve(directory, entry.path), "utf8");
+      expect(hash(body), entry.slug).toBe(entry.sha256);
+      expect(validLesson(JSON.parse(body)), entry.slug).toBe(true);
+    }
+  });
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+  __setStorageForTests(null);
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn(fixtureFetch));
+});
+afterEach(() => vi.unstubAllGlobals());
+describe("independent course content client", () => {
+  it("loads metadata first and only the requested lesson body", async () => {
+    expect((await readCatalog(base)).catalog).toEqual(catalog);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await readLesson(base, catalog.lessons[0])).toEqual(lessons[0]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await readLesson(base, catalog.lessons[0]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("deduplicates simultaneous downloads and reuses verified assets offline", async () => {
+    const entry = catalog.lessons[0];
+    await Promise.all([readAsset(base, entry), readAsset(base, entry)]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.mocked(fetch).mockRejectedValue(new Error("Offline"));
+    expect(await readLesson(base, entry)).toEqual(lessons[0]);
+  });
+  it("falls back to a validated cached catalog and fails honestly for unseen lessons", async () => {
+    await readCatalog(base);
+    vi.mocked(fetch).mockRejectedValue(new Error("Offline"));
+    expect((await readCatalog(base)).offline).toBe(true);
+    await expect(readLesson(base, catalog.lessons[1])).rejects.toThrow(
+      "Offline",
+    );
+  });
+  it("rejects hash mismatches, oversized bodies and paths outside the asset namespace", async () => {
+    const entry = catalog.lessons[0];
+    vi.mocked(fetch).mockResolvedValue(new Response("{}"));
+    await expect(readAsset(base, entry)).rejects.toThrow("published version");
+    vi.mocked(fetch).mockResolvedValue(
+      new Response("x".repeat(entry.bytes + 1)),
+    );
+    await expect(readAsset(base, entry)).rejects.toThrow("supported size");
+    await expect(
+      readAsset(base, { ...entry, path: "../private.json" }),
+    ).rejects.toThrow("Unsupported");
+  });
+  it("rejects incompatible lessons even when the content hash is correct", async () => {
+    const text = JSON.stringify({ ...lessons[0], sections: [null] }),
+      sha256 = hash(text);
+    vi.mocked(fetch).mockResolvedValue(new Response(text));
+    await expect(
+      readLesson(base, {
+        ...catalog.lessons[0],
+        sha256,
+        path: `assets/${sha256}.json`,
+        bytes: Buffer.byteLength(text),
+      }),
+    ).rejects.toThrow("compatible");
+  });
+  it("isolates and bounds the public content cache without pruning progress", async () => {
+    await db.putContent("exercise-cache", { keep: true });
+    for (let i = 0; i < 85; i++)
+      await db.putContent(`academy-cdn:test:${i}`, i);
+    await db.pruneContent("academy-cdn:", 80);
+    const present = await Promise.all(
+      Array.from({ length: 85 }, (_, i) =>
+        db.getContent(`academy-cdn:test:${i}`),
+      ),
+    );
+    expect(present.filter((v) => v !== undefined)).toHaveLength(80);
+    expect(await db.getContent("exercise-cache")).toEqual({ keep: true });
+  });
+  it("validates catalogs, graph imports and safe diagram formats", () => {
+    expect(validCatalog(catalog)).toBe(true);
+    expect(validLesson(lessons[0])).toBe(true);
+    expect(
+      validCatalog({
+        ...catalog,
+        lessons: [catalog.lessons[0], catalog.lessons[0]],
+      }),
+    ).toBe(false);
+    expect(
+      validLesson({
+        ...lessons[0],
+        sections: [
+          {
+            ...lessons[0].sections[0],
+            diagram: {
+              id: "x",
+              title: "x",
+              caption: "x",
+              source: "%%{init: {}}%%\nflowchart LR\n A-->B",
+            },
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(validArchitecture(graph)).toBe(true);
+    expect(validArchitecture({ ...graph, nodes: [null] })).toBe(false);
+    expect(
+      validArchitecture({
+        ...graph,
+        edges: [{ id: "bad", source: "missing", target: "app", label: "bad" }],
+      }),
+    ).toBe(false);
+    expect(
+      validArchitecture({ ...graph, nodes: Array(41).fill(graph.nodes[0]) }),
+    ).toBe(false);
+  });
+  it("keeps routes stable, searches metadata and rejects unsafe content origins", () => {
+    expect(lessonPath(catalog.lessons[0])).toBe(
+      "/system-design/learn/request-journey",
+    );
+    expect(
+      searchLessons(
+        catalog.lessons,
+        "Java",
+        "LLD",
+        "Beginner",
+        "Case study",
+      ).map((l) => l.slug),
+    ).toEqual(["parking-lot"]);
+    expect(
+      searchLessons(catalog.lessons, "hot reads", "HLD", "All", "All").map(
+        (l) => l.slug,
+      ),
+    ).toEqual(["url-shortener"]);
+    expect(contentBase(undefined, "https://app.example")).toBeNull();
+    expect(contentBase(undefined, "http://localhost")).toBe(base);
+    expect(
+      contentBase("https://content.example/academy", "https://app.example"),
+    ).toBe("https://content.example/academy/");
+    expect(
+      contentBase(
+        "https://user:password@content.example",
+        "https://app.example",
+      ),
+    ).toBeNull();
+    expect(
+      contentBase("http://content.example", "https://app.example"),
+    ).toBeNull();
+  });
+  it("uses elapsed wall time across reloads and background tabs", () => {
+    expect(remainingSeconds(1000, 30, 1000 + 10 * 60_000)).toBe(1200);
+    expect(remainingSeconds(1000, 30, 1000 + 35 * 60_000)).toBe(0);
+  });
+});

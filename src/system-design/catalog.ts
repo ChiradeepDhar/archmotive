@@ -1,0 +1,433 @@
+import { db } from "@/app/store";
+import { validArchitecture } from "./graph-model";
+import { validExperience, validProblems } from "./pilot-model";
+import type { AcademyCatalog, CodeAsset, Lesson, LessonSummary } from "./types";
+
+const HASH = /^[a-f0-9]{64}$/;
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const string = (value: unknown, max = 20000): value is string =>
+  typeof value === "string" && value.length <= max;
+const strings = (
+  value: unknown,
+  count = 100,
+  length = 20000,
+): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= count &&
+  value.every((v) => string(v, length));
+export function validAsset(
+  value: unknown,
+  extension: "json" | "txt",
+): value is Pick<CodeAsset, "path" | "sha256" | "bytes"> &
+  Record<string, unknown> {
+  return (
+    record(value) &&
+    string(value.sha256, 64) &&
+    HASH.test(value.sha256) &&
+    value.path === `assets/${value.sha256}.${extension}` &&
+    Number.isInteger(value.bytes) &&
+    Number(value.bytes) > 0 &&
+    Number(value.bytes) <= (extension === "json" ? 768000 : 128000)
+  );
+}
+function validMetadata(
+  value: unknown,
+): value is Pick<
+  Lesson,
+  | "slug"
+  | "title"
+  | "summary"
+  | "track"
+  | "type"
+  | "level"
+  | "minutes"
+  | "tags"
+  | "prerequisites"
+  | "outcomes"
+> &
+  Record<string, unknown> {
+  return (
+    record(value) &&
+    string(value.slug, 48) &&
+    SLUG.test(value.slug) &&
+    string(value.title, 180) &&
+    string(value.summary, 1200) &&
+    ["HLD", "LLD"].includes(String(value.track)) &&
+    ["Foundation", "Case study"].includes(String(value.type)) &&
+    ["Beginner", "Intermediate", "Advanced"].includes(String(value.level)) &&
+    Number.isInteger(value.minutes) &&
+    Number(value.minutes) > 0 &&
+    strings(value.tags, 30, 120) &&
+    strings(value.prerequisites, 20, 48) &&
+    strings(value.outcomes, 20, 1000)
+  );
+}
+export function validCatalog(value: unknown): value is AcademyCatalog {
+  if (
+    !record(value) ||
+    value.schemaVersion !== 1 ||
+    !string(value.revision, 64) ||
+    !HASH.test(value.revision) ||
+    !Array.isArray(value.lessons) ||
+    !value.lessons.length ||
+    value.lessons.length > 1000 ||
+    !Array.isArray(value.roadmap) ||
+    value.roadmap.length > 1000
+  )
+    return false;
+  if (
+    !value.lessons.every(
+      (l) =>
+        validMetadata(l) &&
+        validAsset(l, "json") &&
+        Number.isInteger(l.questionCount) &&
+        Number(l.questionCount) >= 0 &&
+        Number.isInteger(l.wordCount) &&
+        Number(l.wordCount) > 0,
+    )
+  )
+    return false;
+  const lessons = value.lessons as LessonSummary[];
+  if (
+    value.templates !== undefined &&
+    (!Array.isArray(value.templates) ||
+      value.templates.length > 100 ||
+      !value.templates.every(
+        (t) =>
+          validAsset(t, "json") &&
+          string(t.id, 48) &&
+          SLUG.test(t.id) &&
+          string(t.title, 200),
+      ) ||
+      new Set(value.templates.map((t) => t.id)).size !== value.templates.length)
+  )
+    return false;
+  if (
+    value.problems !== undefined &&
+    !validProblems(value.problems, value.collections, lessons)
+  )
+    return false;
+  const ids = new Set(lessons.map((l) => l.slug));
+  if (
+    ids.size !== lessons.length ||
+    !lessons.every((l) => l.prerequisites.every((p) => ids.has(p)))
+  )
+    return false;
+  if (
+    !value.roadmap.every(
+      (r) =>
+        record(r) &&
+        string(r.title, 200) &&
+        ["HLD", "LLD"].includes(String(r.track)) &&
+        ["Beginner", "Intermediate", "Advanced"].includes(String(r.level)) &&
+        ["Foundation", "Case study"].includes(String(r.category)),
+    )
+  )
+    return false;
+  return true;
+}
+export function validLesson(value: unknown): value is Lesson {
+  if (
+    record(value) &&
+    value.experience !== undefined &&
+    !validExperience(value.experience)
+  )
+    return false;
+  if (
+    !validMetadata(value) ||
+    !record(value) ||
+    !Array.isArray(value.sections) ||
+    !value.sections.length ||
+    value.sections.length > 100 ||
+    !Array.isArray(value.quiz) ||
+    !value.quiz.length ||
+    value.quiz.length > 50
+  )
+    return false;
+  if (
+    !value.sections.every(
+      (s) =>
+        record(s) &&
+        string(s.id, 80) &&
+        SLUG.test(s.id) &&
+        string(s.title, 240) &&
+        strings(s.paragraphs, 50) &&
+        (!s.bullets || strings(s.bullets)) &&
+        (!s.callout ||
+          (record(s.callout) &&
+            string(s.callout.title, 200) &&
+            string(s.callout.text))) &&
+        (!s.code ||
+          (record(s.code) &&
+            string(s.code.language, 30) &&
+            string(s.code.text, 50000))) &&
+        (!s.table ||
+          (record(s.table) &&
+            strings(s.table.headers, 15, 200) &&
+            Array.isArray(s.table.rows) &&
+            s.table.rows.length <= 100 &&
+            s.table.rows.every((row) => strings(row, 15, 2000)))) &&
+        (!s.diagram ||
+          (record(s.diagram) &&
+            string(s.diagram.id, 80) &&
+            string(s.diagram.title, 200) &&
+            string(s.diagram.caption, 2000) &&
+            string(s.diagram.source, 30000) &&
+            /^(sequenceDiagram|classDiagram|erDiagram|stateDiagram-v2|flowchart)\b/.test(
+              s.diagram.source.trim(),
+            ) &&
+            !s.diagram.source.includes("%%{"))),
+    )
+  )
+    return false;
+  if (
+    !value.quiz.every(
+      (q) =>
+        record(q) &&
+        string(q.id, 60) &&
+        SLUG.test(q.id) &&
+        string(q.prompt, 3000) &&
+        strings(q.options, 10, 2000) &&
+        Number.isInteger(q.answer) &&
+        Number(q.answer) >= 0 &&
+        Number(q.answer) < (q.options as string[]).length &&
+        string(q.explanation, 5000),
+    )
+  )
+    return false;
+  for (const graph of [value.architecture, value.evolved].filter(Boolean))
+    if (!validArchitecture(graph)) return false;
+  if (
+    value.stages &&
+    (!Array.isArray(value.stages) ||
+      value.stages.length > 30 ||
+      !value.stages.every(
+        (s) =>
+          record(s) &&
+          [s.title, s.pressure, s.change, s.benefit, s.cost, s.question].every(
+            (v) => string(v, 6000),
+          ) &&
+          strings(s.added, 40, 100) &&
+          validArchitecture(s.graph),
+      ))
+  )
+    return false;
+  if (
+    value.examples &&
+    (!Array.isArray(value.examples) ||
+      value.examples.length > 30 ||
+      !value.examples.every(
+        (e) =>
+          validAsset(e, "txt") &&
+          record(e) &&
+          string(e.name, 100) &&
+          /^[A-Za-z0-9._-]+$/.test(e.name) &&
+          string(e.language, 30),
+      ))
+  )
+    return false;
+  if (
+    value.questions &&
+    (!Array.isArray(value.questions) ||
+      value.questions.length > 100 ||
+      !value.questions.every(
+        (q) =>
+          record(q) &&
+          string(q.id, 80) &&
+          string(q.prompt, 3000) &&
+          ["SDE1", "SDE2", "SDE3"].includes(String(q.level)) &&
+          strings(q.answer, 20, 12000) &&
+          string(q.followUp, 3000) &&
+          string(q.trap, 3000),
+      ))
+  )
+    return false;
+  if (
+    value.glossary &&
+    (!Array.isArray(value.glossary) ||
+      value.glossary.length > 100 ||
+      !value.glossary.every(
+        (g) => record(g) && string(g.term, 200) && string(g.definition, 3000),
+      ))
+  )
+    return false;
+  if (
+    value.references &&
+    (!Array.isArray(value.references) ||
+      value.references.length > 30 ||
+      !value.references.every(
+        (r) =>
+          record(r) &&
+          string(r.title, 200) &&
+          string(r.url, 2000) &&
+          /^https:\/\//.test(r.url),
+      ))
+  )
+    return false;
+  return true;
+}
+export function contentBase(
+  configured: string | undefined,
+  origin: string,
+): string | null {
+  if (!configured?.trim())
+    return /^(http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)/.test(origin)
+      ? `${origin}/__academy/`
+      : null;
+  try {
+    const url = new URL(configured, origin);
+    if (
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      (url.protocol !== "https:" && url.origin !== origin)
+    )
+      return null;
+    return `${url.href.replace(/\/+$/, "")}/`;
+  } catch {
+    return null;
+  }
+}
+export const lessonPath = (
+  lesson: Pick<LessonSummary, "type" | "track" | "slug">,
+) =>
+  `/system-design/${lesson.type === "Foundation" ? "learn" : lesson.track.toLowerCase()}/${lesson.slug}`;
+export function searchLessons(
+  lessons: LessonSummary[],
+  query: string,
+  track: string,
+  level: string,
+  type: string,
+): LessonSummary[] {
+  const words = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  return lessons.filter(
+    (l) =>
+      (track === "All" || l.track === track) &&
+      (level === "All" || l.level === level) &&
+      (type === "All" || l.type === type) &&
+      words.every((word) =>
+        `${l.title} ${l.summary} ${l.tags.join(" ")}`
+          .toLocaleLowerCase()
+          .includes(word),
+      ),
+  );
+}
+async function fetchText(
+  url: string,
+  max: number,
+  cache: RequestCache = "default",
+): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      cache,
+    });
+    if (!response.ok || Number(response.headers.get("content-length")) > max)
+      throw new Error("Course content could not be loaded.");
+    if (!response.body) throw new Error("Course content is empty.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0,
+      text = "";
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.length;
+        if (bytes > max)
+          throw new Error("Course content exceeds the supported size.");
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    return text + decoder.decode();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function digest(text: string) {
+  return Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
+    ),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function cachePut(key: string, value: unknown) {
+  await db.putContent(key, value).catch(() => {});
+  await db.pruneContent("academy-cdn:", 80).catch(() => {});
+}
+export async function readCatalog(
+  base: string,
+  refresh = false,
+): Promise<{ catalog: AcademyCatalog; offline: boolean }> {
+  const key = `academy-cdn:catalog:${base}`;
+  try {
+    const value: unknown = JSON.parse(
+      await fetchText(
+        new URL("catalog.json", base).href,
+        1_500_000,
+        refresh ? "no-cache" : "default",
+      ),
+    );
+    if (!validCatalog(value))
+      throw new Error("This course catalog requires a compatible app update.");
+    await cachePut(key, value);
+    return { catalog: value, offline: false };
+  } catch (error) {
+    const cached = await db.getContent<unknown>(key).catch(() => undefined);
+    if (validCatalog(cached)) return { catalog: cached, offline: true };
+    throw error;
+  }
+}
+const inFlight = new Map<string, Promise<string>>();
+export async function readAsset(
+  base: string,
+  asset: Pick<CodeAsset, "path" | "sha256" | "bytes">,
+): Promise<string> {
+  if (!validAsset(asset, asset.path.endsWith(".json") ? "json" : "txt"))
+    throw new Error("Unsupported course asset.");
+  const key = `academy-cdn:asset:${base}:${asset.sha256}`;
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+  const load = (async () => {
+    const cached = await db.getContent<string>(key).catch(() => undefined);
+    if (typeof cached === "string" && (await digest(cached)) === asset.sha256)
+      return cached;
+    const text = await fetchText(new URL(asset.path, base).href, asset.bytes);
+    if ((await digest(text)) !== asset.sha256)
+      throw new Error(
+        "The downloaded lesson did not match its published version. Please retry.",
+      );
+    await cachePut(key, text);
+    return text;
+  })();
+  inFlight.set(key, load);
+  try {
+    return await load;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+export async function readLesson(
+  base: string,
+  entry: LessonSummary,
+): Promise<Lesson> {
+  const value: unknown = JSON.parse(await readAsset(base, entry));
+  if (
+    !validLesson(value) ||
+    value.slug !== entry.slug ||
+    value.track !== entry.track ||
+    value.type !== entry.type
+  )
+    throw new Error("This lesson is not compatible with the current reader.");
+  return value;
+}

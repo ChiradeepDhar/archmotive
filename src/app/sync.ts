@@ -4,6 +4,7 @@
 // Row-level security on the server scopes every query to the signed-in user.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mergeProgress, sameProgress } from "./merge";
+import { mergeLearningFiles } from "@/system-design/model";
 import {
   db,
   localWorkspaceKey,
@@ -156,7 +157,7 @@ export const fromRow = {
   workspace: (r: WorkspaceRow, owner: string): WorkspaceRec => ({
     key: localWorkspaceKey(owner, r.key),
     owner,
-    kind: r.key === "project" ? "project" : r.key.startsWith("lab:") ? "lab" : "drill",
+    kind: r.key === "project" ? "project" : r.key.startsWith("academy:") ? "academy" : r.key.startsWith("lab:") ? "lab" : "drill",
     drillId: r.key.startsWith("drill:") ? r.key.slice(6) : r.key.startsWith("lab:") ? r.key.slice(4) : undefined,
     files: r.files,
     activeFile: r.active_file ?? undefined,
@@ -384,6 +385,14 @@ export class SyncEngine {
     for (const row of workspaces) {
       const remote = fromRow.workspace(row, this.owner);
       const local = await db.getWorkspace(remote.key);
+      if (local?.kind === "academy" && remote.kind === "academy") {
+        const files = mergeLearningFiles(local.files, remote.files);
+        const matchesRemote = JSON.stringify(files) === JSON.stringify(remote.files);
+        if (JSON.stringify(files) !== JSON.stringify(local.files) || !matchesRemote) {
+          await db.putWorkspace({ ...local, files, updatedAt: matchesRemote ? remote.updatedAt : Math.max(this.now(), local.updatedAt + 1, remote.updatedAt + 1) }, { fromSync: matchesRemote });
+        }
+        continue;
+      }
       if (!local) {
         await db.putWorkspace(remote, { fromSync: true });
       } else if (remote.updatedAt > local.updatedAt && JSON.stringify(remote.files) !== JSON.stringify(local.files)) {

@@ -13,7 +13,7 @@ export const isAccountOwner = (owner: string) => owner.startsWith("u:");
 export interface WorkspaceRec {
   key: string;
   owner: string;
-  kind: "project" | "drill" | "lab";
+  kind: "project" | "drill" | "lab" | "academy";
   /** The drill's or lab's slug. */
   drillId?: string;
   /** For a lab: only the files the learner changed or added; the starting repository is content. */
@@ -192,6 +192,12 @@ export function __setStorageForTests(b: Promise<{ backend: Backend; persistent: 
 
 type Listener = (change: Change) => void;
 const listeners = new Set<Listener>();
+const workspaceListeners = new Set<(owner: string) => void>();
+/** Includes cloud pulls and deletion, so mounted learning views cannot retain stale account data. */
+export function onWorkspaceChange(fn: (owner: string) => void): () => void {
+  workspaceListeners.add(fn);
+  return () => { workspaceListeners.delete(fn); };
+}
 
 /** Subscribe to local writes of signed-in users' records (guest writes never sync). */
 export function onLocalChange(fn: Listener): () => void {
@@ -214,7 +220,7 @@ async function recordChange(change: Change, opts?: WriteOpts) {
 const b = async () => (await storage()).backend;
 export const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-export const workspaceKey = (owner: string, kind: "project" | "drill" | "lab", id?: string) =>
+export const workspaceKey = (owner: string, kind: WorkspaceRec["kind"], id?: string) =>
   kind === "project" ? `${owner}|project` : `${owner}|${kind}:${id}`;
 
 const byOwner = <T extends { owner: string }>(owner: string) => (xs: T[]) => xs.filter((x) => x.owner === owner);
@@ -224,6 +230,7 @@ export const db = {
   putWorkspace: async (w: WorkspaceRec, opts?: WriteOpts) => {
     await (await b()).put("workspaces", w);
     await recordChange({ owner: w.owner, kind: "workspace", key: w.key, op: "put" }, opts);
+    workspaceListeners.forEach((fn) => fn(w.owner));
   },
   allWorkspaces: async (owner: string) => byOwner<WorkspaceRec>(owner)(await (await b()).all<WorkspaceRec>("workspaces")),
 
@@ -289,6 +296,7 @@ export const db = {
         if (rec.owner === owner) await backend.delete(store, keyOf(store, rec));
       }
     }
+    workspaceListeners.forEach((fn) => fn(owner));
   },
 
   exportAll: async (owner: string) => {
@@ -307,6 +315,12 @@ export const db = {
   /** Public content cache. Exercise revisions and kits are immutable, so entries never go stale. */
   getContent: async <T>(key: string) => (await (await b()).get<{ key: string; value: T; at: number }>("content", key))?.value,
   putContent: async (key: string, value: unknown) => (await b()).put("content", { key, value, at: Date.now() }),
+  /** Bound one public-cache namespace without touching learner records or other catalogs. */
+  pruneContent: async (prefix: string, keep: number) => {
+    const backend = await b();
+    const rows = (await backend.all<{key:string;at:number}>("content")).filter(row=>row.key.startsWith(prefix)).sort((a,b)=>b.at-a.at);
+    for (const row of rows.slice(Math.max(1,keep))) await backend.delete("content",row.key);
+  },
 };
 
 const PREFS_KEY = "am.prefs";

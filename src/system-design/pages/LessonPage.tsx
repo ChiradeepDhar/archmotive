@@ -1,0 +1,601 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { useApp } from "@/app/AppContext";
+import { useAcademy } from "../state";
+import { lessonPath } from "../catalog";
+import { useAcademyContent, useLesson } from "../ContentProvider";
+import type { Lesson, LessonSummary } from "../types";
+import InterviewTheory from "../components/InterviewTheory";
+import ProblemLearning from "../components/ProblemExperience";
+const ArchitectureCanvas = lazy(
+  () => import("../components/ArchitectureCanvas"),
+);
+const MermaidDiagram = lazy(() => import("../components/MermaidDiagram"));
+const JavaReference = lazy(() => import("../components/CodeViewer"));
+const CodeBlock = lazy(() =>
+  import("../components/CodeViewer").then((m) => ({ default: m.CodeBlock })),
+);
+function LoadingDiagram() {
+  return (
+    <div className="sd-loading" role="status">
+      Opening the interactive view…
+    </div>
+  );
+}
+function LessonExperience({ lesson }: { lesson: Lesson }) {
+  const { catalog } = useAcademyContent();
+  const lessons = catalog!.lessons;
+  const { get, save, ready } = useAcademy();
+  const { owner } = useApp();
+  const id = `lesson-${lesson.slug}`;
+  const [mobile, setMobile] = useState("read");
+  const [sidebar, setSidebar] = useState(false);
+  const [evolved, setEvolved] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [explorerWidth, setExplorerWidth] = useState(480);
+  const visited = useRef("");
+  const step = Math.min(
+    Math.max(0, get(id, "stage", 0)),
+    (lesson.stages?.length ?? 1) - 1,
+  );
+  const stage = lesson.stages?.[step];
+  const done = !!get(id, "completedAt", 0);
+  const missing = lesson.prerequisites
+    .map((slug) => lessons.find((l) => l.slug === slug))
+    .filter(
+      (p): p is LessonSummary =>
+        !!p && !get(`lesson-${p.slug}`, "completedAt", 0),
+    );
+  const allPassed = lesson.quiz.every(
+    (q) => get(id, `answer-${q.id}`, -1) === q.answer,
+  );
+  useEffect(() => {
+    if (ready && visited.current !== `${owner}:${id}`) {
+      visited.current = `${owner}:${id}`;
+      void save(id, { visitedAt: Date.now() });
+    }
+  }, [ready, owner, id, save]);
+  useEffect(() => {
+    document.title = `${lesson.title} · System Design · Archmotive`;
+  }, [lesson.title]);
+  const graph =
+    stage?.graph ?? (evolved ? lesson.evolved : lesson.architecture);
+  const complete = async () => {
+    if (!allPassed || (missing.length && !lesson.experience)) return;
+    if (
+      await save(id, {
+        completedAt: get(id, "completedAt", Date.now()),
+        reviewAt: Date.now() + 7 * 86400000,
+      })
+    )
+      setFeedback(
+        "Lesson completed. A revision is scheduled for seven days from now.",
+      );
+  };
+  return (
+    <div className="sd-lesson-page">
+      <div className="sd-breadcrumb">
+        <Link to="/system-design">Academy</Link>
+        <span>/</span>
+        <Link
+          to={`/system-design?area=${lesson.type === "Foundation" ? "learn" : lesson.track.toLowerCase()}`}
+        >
+          {lesson.track} {lesson.type.toLowerCase()}s
+        </Link>
+        <span>/</span>
+        <span>{lesson.title}</span>
+      </div>
+      <header className="sd-lesson-header">
+        <div>
+          <span className="sd-section-label">
+            {lesson.track} · {lesson.level.toUpperCase()} · {lesson.minutes} MIN
+          </span>
+          <h1>{lesson.title}</h1>
+          <p>{lesson.summary}</p>
+        </div>
+        <button
+          className="sd-button secondary"
+          disabled={!ready}
+          aria-pressed={get(id, "bookmark", false)}
+          onClick={() =>
+            void save(id, { bookmark: !get(id, "bookmark", false) })
+          }
+        >
+          {get(id, "bookmark", false) ? "◆ Bookmarked" : "◇ Bookmark"}
+        </button>
+      </header>
+      {lesson.experience && <ProblemLearning lesson={lesson} />}
+      <div id="lesson-reading" />
+      <div className="sd-mobile-tools">
+        <button aria-expanded={sidebar} onClick={() => setSidebar((v) => !v)}>
+          ☷ Curriculum
+        </button>
+        <div role="group" aria-label="Lesson view">
+          <button
+            aria-pressed={mobile === "read"}
+            onClick={() => setMobile("read")}
+          >
+            Read lesson
+          </button>
+          <button
+            aria-pressed={mobile === "explore"}
+            onClick={() => setMobile("explore")}
+          >
+            {graph ? "Explore diagram" : "Study tools"}
+          </button>
+        </div>
+      </div>
+      <div
+        className={`sd-lesson-layout sd-view-${mobile}`}
+        style={{ "--sd-explorer-width": `${explorerWidth}px` } as CSSProperties}
+      >
+        <aside
+          className={`sd-curriculum ${sidebar ? "is-open" : ""}`}
+          aria-label="Lesson curriculum"
+        >
+          <span className="sd-section-label">YOUR {lesson.track} PATH</span>
+          {lessons
+            .filter((l) => l.track === lesson.track)
+            .map((l, i) => (
+              <Link
+                key={l.slug}
+                className={l.slug === lesson.slug ? "is-active" : ""}
+                to={lessonPath(l)}
+                onClick={() => setSidebar(false)}
+              >
+                <span>
+                  {get(`lesson-${l.slug}`, "completedAt", 0)
+                    ? "✓"
+                    : String(i + 1).padStart(2, "0")}
+                </span>
+                <div>
+                  {l.title}
+                  <small>
+                    {l.type} · {l.minutes} min
+                  </small>
+                </div>
+              </Link>
+            ))}
+          <nav aria-label="On this page">
+            <span className="sd-section-label">IN THIS LESSON</span>
+            {lesson.sections.map((s) => (
+              <a
+                href={`#${s.id}`}
+                key={s.id}
+                onClick={() => {
+                  setMobile("read");
+                  setSidebar(false);
+                }}
+              >
+                {s.title}
+              </a>
+            ))}
+            {!!lesson.glossary?.length && (
+              <a
+                href="#key-terms"
+                onClick={() => {
+                  setMobile("read");
+                  setSidebar(false);
+                }}
+              >
+                Key terms
+              </a>
+            )}
+            {!!lesson.questions?.length && (
+              <a
+                href="#interview-theory"
+                onClick={() => {
+                  setMobile("read");
+                  setSidebar(false);
+                }}
+              >
+                Interview questions · {lesson.questions.length}
+              </a>
+            )}
+            <a
+              href="#knowledge-check"
+              onClick={() => {
+                setMobile("read");
+                setSidebar(false);
+              }}
+            >
+              Knowledge check
+            </a>
+          </nav>
+        </aside>
+        <article className="sd-lesson-body">
+          <section className="sd-outcomes">
+            <span className="sd-section-label">
+              WHAT YOU WILL BE ABLE TO DO
+            </span>
+            <ul>
+              {lesson.outcomes.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+          </section>
+          {missing.length > 0 && (
+            <div className="sd-prerequisites">
+              <strong>
+                {lesson.experience
+                  ? "Recommended foundations. Study at your own pace."
+                  : "Preview freely. Build the foundations before completing."}
+              </strong>
+              <p>
+                {lesson.experience
+                  ? "Revisit these concepts whenever you need them:"
+                  : "Completion unlocks after these prerequisites:"}
+              </p>
+              {missing.map((l) => (
+                <Link key={l.slug} to={lessonPath(l)}>
+                  ◌ {l.title} →
+                </Link>
+              ))}
+            </div>
+          )}
+          {lesson.sections.map((section) => (
+            <section
+              id={section.id}
+              key={section.id}
+              className="sd-article-section"
+            >
+              <h2>{section.title}</h2>
+              {section.paragraphs.map((p) => (
+                <p key={p}>{p}</p>
+              ))}
+              {section.bullets && (
+                <ul>
+                  {section.bullets.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              )}
+              {section.callout && (
+                <aside className="sd-callout">
+                  <strong>{section.callout.title}</strong>
+                  <p>{section.callout.text}</p>
+                </aside>
+              )}
+              {section.table && (
+                <div
+                  className="sd-table-scroll"
+                  tabIndex={0}
+                  role="region"
+                  aria-label={`${section.title} table`}
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        {section.table.headers.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.table.rows.map((row, i) => (
+                        <tr key={i}>
+                          {row.map((cell, j) => (
+                            <td key={j}>{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {section.diagram && (
+                <Suspense fallback={<LoadingDiagram />}>
+                  <MermaidDiagram diagram={section.diagram} />
+                </Suspense>
+              )}
+              {section.code && (
+                <Suspense fallback={<LoadingDiagram />}>
+                  <CodeBlock {...section.code} />
+                </Suspense>
+              )}
+              {lesson.java && section.id === "implementation" && (
+                <Suspense fallback={<LoadingDiagram />}>
+                  <JavaReference files={lesson.examples ?? []} />
+                </Suspense>
+              )}
+            </section>
+          ))}
+          <InterviewTheory lesson={lesson} />
+          <section id="knowledge-check" className="sd-quiz">
+            <span className="sd-section-label">CHECK YOUR REASONING</span>
+            <h2>Explain the decision.</h2>
+            {lesson.quiz.map((q) => {
+              const answer = get(id, `answer-${q.id}`, -1);
+              return (
+                <fieldset key={q.id}>
+                  <legend>{q.prompt}</legend>
+                  {q.options.map((option, i) => (
+                    <label key={option}>
+                      <input
+                        type="radio"
+                        name={`${id}-${q.id}`}
+                        checked={answer === i}
+                        disabled={!ready}
+                        onChange={() =>
+                          void save(id, { [`answer-${q.id}`]: i })
+                        }
+                      />
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                  {answer >= 0 && (
+                    <p
+                      role="status"
+                      className={
+                        answer === q.answer ? "sd-correct" : "sd-try-again"
+                      }
+                    >
+                      {answer === q.answer
+                        ? "✓ Correct. "
+                        : "Revisit the reasoning. "}
+                      {q.explanation}
+                    </p>
+                  )}
+                </fieldset>
+              );
+            })}
+            <button
+              className="sd-button"
+              disabled={
+                !ready ||
+                !allPassed ||
+                (!!missing.length && !lesson.experience) ||
+                done
+              }
+              onClick={() => void complete()}
+            >
+              {done ? "✓ Lesson completed" : "Complete lesson"}
+            </button>
+            {!done && (
+              <p className="sd-help">
+                {missing.length && !lesson.experience
+                  ? "Complete the prerequisite lessons and answer the checks correctly to finish."
+                  : "Answer each knowledge check correctly to complete this lesson."}
+              </p>
+            )}
+            {feedback && <p role="status">{feedback}</p>}
+            {done && (
+              <button
+                className="sd-text-link"
+                onClick={() =>
+                  void save(id, { reviewAt: Date.now() + 7 * 86400000 })
+                }
+              >
+                I reviewed this · schedule again in 7 days →
+              </button>
+            )}
+          </section>
+        </article>
+        <aside className="sd-explorer" aria-label="Interactive learning tools">
+          <div className="sd-explorer-inner">
+            <label className="sd-explorer-resize">
+              Explorer width
+              <input
+                type="range"
+                min="360"
+                max="700"
+                step="20"
+                value={explorerWidth}
+                onChange={(e) => setExplorerWidth(Number(e.target.value))}
+                aria-label="Explorer panel width"
+              />
+            </label>
+            {lesson.stages && (
+              <>
+                <div className="sd-stage-label">
+                  <span>EVOLVING ARCHITECTURE</span>
+                  <b>
+                    {String(step + 1).padStart(2, "0")} / {lesson.stages.length}
+                  </b>
+                </div>
+                <div
+                  className="sd-stage-timeline"
+                  role="group"
+                  aria-label="Architecture stages"
+                >
+                  {lesson.stages.map((s, i) => (
+                    <button
+                      key={s.title}
+                      aria-label={`Stage ${i + 1}: ${s.title}`}
+                      aria-pressed={step === i}
+                      onClick={() => void save(id, { stage: i })}
+                      disabled={!ready}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <div className="sd-stage-controls">
+                  <button
+                    disabled={!ready || step === 0}
+                    onClick={() => void save(id, { stage: step - 1 })}
+                  >
+                    ← Previous
+                  </button>
+                  <button
+                    disabled={!ready || step === lesson.stages.length - 1}
+                    onClick={() => void save(id, { stage: step + 1 })}
+                  >
+                    Next stage →
+                  </button>
+                </div>
+                <h2 className="sd-stage-title">{stage?.title}</h2>
+              </>
+            )}
+            {lesson.evolved && (
+              <div
+                className="sd-segmented"
+                role="group"
+                aria-label="Architecture complexity"
+              >
+                <button
+                  aria-pressed={!evolved}
+                  onClick={() => setEvolved(false)}
+                >
+                  Minimal design
+                </button>
+                <button aria-pressed={evolved} onClick={() => setEvolved(true)}>
+                  Evolved read path
+                </button>
+              </div>
+            )}
+            {graph && (
+              <Suspense fallback={<LoadingDiagram />}>
+                <ArchitectureCanvas
+                  graph={graph}
+                  added={stage?.added}
+                  title={
+                    stage
+                      ? `Stage ${step + 1} · Request explorer`
+                      : "Architecture request explorer"
+                  }
+                />
+              </Suspense>
+            )}
+            {stage && (
+              <section className="sd-stage-reasoning">
+                <dl>
+                  <dt>The pressure</dt>
+                  <dd>{stage.pressure}</dd>
+                  <dt>What changes</dt>
+                  <dd>{stage.change}</dd>
+                  <dt>What improves</dt>
+                  <dd>{stage.benefit}</dd>
+                  <dt>New complexity</dt>
+                  <dd>{stage.cost}</dd>
+                </dl>
+                <aside className="sd-callout">
+                  <strong>Think like the interviewer</strong>
+                  <p>{stage.question}</p>
+                </aside>
+              </section>
+            )}
+            {!graph && (
+              <section className="sd-study-card">
+                <span className="sd-section-label">ACTIVE LEARNING</span>
+                <h2>Give the idea a boundary.</h2>
+                <p>
+                  Before moving on, write one invariant, one failure mode, and
+                  one reason to choose a simpler approach.
+                </p>
+                <Link className="sd-text-link" to="/system-design/playground">
+                  Sketch it in the playground →
+                </Link>
+                {lesson.type === "Case study" && (
+                  <Link
+                    className="sd-text-link"
+                    to={`/system-design/interview?problem=${lesson.slug}`}
+                  >
+                    Practice this interview →
+                  </Link>
+                )}
+              </section>
+            )}
+            <section className="sd-notes">
+              <label>
+                Self-assessed confidence
+                <select
+                  disabled={!ready}
+                  value={get(id, "confidence", "")}
+                  onChange={(e) =>
+                    void save(id, { confidence: e.target.value })
+                  }
+                >
+                  <option value="">Not assessed yet</option>
+                  <option value="revisit">I need another walkthrough</option>
+                  <option value="explain">
+                    I can explain the main choices
+                  </option>
+                  <option value="defend">
+                    I can defend failures and alternatives
+                  </option>
+                </select>
+              </label>
+              <label htmlFor="sd-lesson-notes">
+                <span className="sd-section-label">YOUR DESIGN NOTES</span>
+                <h3>What would you defend?</h3>
+              </label>
+              <textarea
+                id="sd-lesson-notes"
+                key={`${owner}-${id}`}
+                disabled={!ready}
+                maxLength={12000}
+                defaultValue={get(id, "notes", "")}
+                onChange={(e) => void save(id, { notes: e.target.value })}
+                placeholder="Assumptions, unanswered questions, and trade-offs…"
+              />
+              <p>
+                Saved with your learning.{" "}
+                {get(id, "reviewAt", 0) > 0
+                  ? `Next revision: ${new Date(get(id, "reviewAt", 0)).toLocaleDateString()}.`
+                  : "Complete the lesson to schedule a revision."}
+              </p>
+              <div className="sd-problem-actions">
+                <button
+                  disabled={!ready}
+                  onClick={() =>
+                    void save(id, { reviewAt: Date.now() + 86400000 })
+                  }
+                >
+                  Review tomorrow
+                </button>
+                <button
+                  disabled={!ready}
+                  onClick={() =>
+                    void save(id, { reviewAt: Date.now() + 7 * 86400000 })
+                  }
+                >
+                  Review in a week
+                </button>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+export default function LessonPage() {
+  const { slug } = useParams();
+  const { pathname } = useLocation();
+  const { ready } = useAcademy();
+  const { catalog } = useAcademyContent();
+  const entry = catalog!.lessons.find((l) => l.slug === slug);
+  const { lesson, error, retry } = useLesson(entry);
+  if (!entry || lessonPath(entry) !== pathname.replace(/\/$/, ""))
+    return (
+      <div className="sd-empty">
+        <h1>This lesson is not published.</h1>
+        <Link to="/system-design">Explore the published curriculum →</Link>
+      </div>
+    );
+  if (error)
+    return (
+      <div className="sd-empty" role="alert">
+        <h1>This lesson could not be loaded.</h1>
+        <p>{error}</p>
+        <button className="sd-button" onClick={retry}>
+          Try again
+        </button>
+      </div>
+    );
+  if (!ready || !lesson)
+    return (
+      <div className="sd-loading" role="status">
+        Opening your saved learning…
+      </div>
+    );
+  return <LessonExperience key={slug} lesson={lesson} />;
+}

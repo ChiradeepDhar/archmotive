@@ -1,6 +1,7 @@
 // Pure merge rules used by guest-to-account migration and by cloud sync.
 // Nothing a learner earned is lost, and nothing is counted twice.
 import { XP_RULES, forfeited } from "./xp";
+import { mergeLearningFiles } from "@/system-design/model";
 import {
   localWorkspaceKey,
   remoteWorkspaceKey,
@@ -105,6 +106,11 @@ export function planGuestMigration(guest: OwnerData, account: OwnerData, account
     const remoteKey = remoteWorkspaceKey(w.key);
     const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} ${w.kind === "lab" ? "lab" : "drill"}`;
     const current = existing.get(remoteKey);
+    if (w.kind === "academy") {
+      workspaces.push({ ...w, owner: accountOwner, key: target, files: mergeLearningFiles(current?.files ?? {}, w.files), updatedAt: Math.max(now, (current?.updatedAt ?? 0) + 1, w.updatedAt) });
+      if (!summary.includes("Moved your System Design learning and saved work into your account.")) summary.push("Moved your System Design learning and saved work into your account.");
+      continue;
+    }
     if (current && !worked.has(remoteKey)) {
       if (JSON.stringify(current.files) !== JSON.stringify(w.files)) {
         checkpoints.push({
