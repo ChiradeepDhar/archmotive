@@ -24,6 +24,7 @@ const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.P
 const Privacy = lazy(() => import("./pages/Privacy").then((m) => ({ default: m.Privacy })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.Analytics })));
+const Academy = lazy(() => import("./system-design/Academy"));
 
 function Loading() {
   return <div className="am-content-loading" role="status"><span /><p>Opening your practice ground…</p></div>;
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
     children: [
       { path: "/app", element: <Dashboard /> },
       { path: "/practice", element: <Practice /> },
+      { path: "/system-design/*", element: <Academy /> },
       { path: "/settings", element: <Settings /> },
       { path: "/premium", element: <Premium /> },
       { path: "/privacy", element: <Privacy /> },

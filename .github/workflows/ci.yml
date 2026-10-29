@@ -40,7 +40,7 @@ jobs:
       - name: Engine tests and content validation (reference, alternative and broken implementations)
         run: npm test
 
-      - name: Build
+      - name: Build frontend
         run: npm run build
         env:
           # Public by design: row-level security protects the data, and the app refuses
@@ -50,6 +50,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           VITE_ANALYTICS_ENABLED: ${{ vars.ANALYTICS_ENABLED }}
           VITE_ANALYTICS_HOSTS: ${{ vars.ANALYTICS_HOSTS }}
+          VITE_ACADEMY_CONTENT_URL: ${{ vars.ACADEMY_CONTENT_URL }}
           # Public OAuth client ID. When set, Google sign-in returns to this site (src/app/googleSignIn.ts).
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
 
@@ -117,6 +118,12 @@ jobs:
             echo "::error::The content registry has no published exercises (or could not be reached), so production was not deployed. Publish from aftermerge-content first, then re-run this workflow."
             exit 1
           fi
+
+      - name: Verify the independently published academy (production only)
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.BRANCH == 'main'
+        env:
+          VITE_ACADEMY_CONTENT_URL: ${{ vars.ACADEMY_CONTENT_URL }}
+        run: node scripts/check-academy-source.mjs
 
       - name: Deploy (main = production, other branches = preview URL)
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''

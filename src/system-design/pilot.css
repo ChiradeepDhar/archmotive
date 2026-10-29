@@ -1,0 +1,551 @@
+.sd-library,
+.sd-problem-detail {
+  padding: 32px 24px 80px;
+  max-width: 1680px;
+  margin: auto;
+  min-width: 0;
+}
+.sd-library .sd-studio-header {
+  padding: 18px 0 36px;
+}
+.sd-library .sd-studio-header h1 {
+  font-size: clamp(34px, 4vw, 64px);
+}
+.sd-collection-strip,
+.sd-problem-actions,
+.sd-library-results,
+.sd-learning-modes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sd-collection-strip {
+  margin: 16px 0 24px;
+  gap: 8px;
+}
+.sd-library-collections {
+  margin: 0 0 22px;
+  border-block: 1px solid var(--am-line);
+  padding: 16px 0;
+}
+.sd-library-collections > summary {
+  cursor: pointer;
+  color: var(--am-accent);
+}
+.sd-replay-heading .sd-stage-controls button {
+  font-size: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--am-line);
+  border-radius: 8px;
+  background: var(--am-panel);
+}
+.sd-collection-strip button,
+.sd-learning-modes button,
+.sd-learning-modes a,
+.sd-replay-timeline button,
+.sd-bookmark-icon {
+  border: 1px solid var(--am-line);
+  border-radius: 9px;
+  padding: 9px 13px;
+  background: var(--am-panel);
+  color: var(--am-muted);
+  text-decoration: none;
+}
+.sd-collection-strip button[aria-pressed="true"],
+.sd-learning-modes button[aria-pressed="true"],
+.sd-replay-timeline button[aria-current="step"] {
+  background: var(--am-accent-soft);
+  color: var(--am-accent);
+  border-color: var(--am-accent);
+}
+.sd-library-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid var(--am-line);
+  border-radius: 16px;
+  background: var(--am-panel);
+}
+.sd-library-filters .sd-search {
+  grid-column: 1/-1;
+}
+.sd-library label,
+.sd-problem-scope label,
+.sd-capacity label,
+.sd-guided-experience > label,
+.sd-failure-explorer label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--am-muted);
+  font-size: 12px;
+}
+.sd-library input,
+.sd-library select,
+.sd-problem-scope input,
+.sd-problem-scope select,
+.sd-capacity input,
+.sd-guided-experience textarea,
+.sd-failure-explorer select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--am-line);
+  border-radius: 8px;
+  background: var(--am-bg);
+  color: var(--am-ink);
+  font-size: 14px;
+}
+.sd-library-results {
+  justify-content: space-between;
+  margin: 22px 0;
+}
+.sd-library-results p {
+  margin-right: auto;
+}
+.sd-library-results .sd-segmented {
+  margin: 0;
+}
+.sd-problem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.sd-problem-list {
+  display: grid;
+  gap: 12px;
+}
+.sd-problem-card {
+  padding: 22px;
+  border: 1px solid var(--am-line);
+  border-radius: 16px;
+  background: var(--am-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  transition:
+    border-color 0.18s,
+    transform 0.18s;
+}
+.sd-problem-card:hover {
+  border-color: var(--am-accent);
+}
+.sd-problem-card h3 {
+  margin: 10px 0;
+  letter-spacing: -0.025em;
+  font-size: 22px;
+}
+.sd-problem-card h3 a {
+  color: var(--am-ink);
+  text-decoration: none;
+}
+.sd-problem-card p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.sd-problem-card .sd-card-bottom {
+  margin-top: auto;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sd-problem-card .sd-card-top {
+  gap: 12px;
+  align-items: center;
+}
+.sd-problem-card small {
+  color: var(--am-muted);
+}
+.sd-problem-card .sd-pill {
+  white-space: normal;
+}
+.sd-bookmark-icon {
+  font-size: 20px;
+  padding: 3px 10px;
+  color: var(--am-accent);
+}
+.sd-availability {
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: var(--am-accent) !important;
+}
+.sd-availability.is-planned {
+  color: var(--am-muted) !important;
+}
+.sd-problem-card.is-list {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: center;
+}
+.sd-problem-card.is-list .sd-card-top {
+  grid-column: 1;
+}
+.sd-problem-card.is-list .sd-card-bottom {
+  margin: 0;
+}
+.sd-discovery {
+  margin: 38px 0 56px;
+}
+.sd-discovery h2,
+.sd-discovery h3 {
+  margin: 12px 0 22px;
+}
+.sd-discovery > .sd-problem-actions {
+  margin-top: 24px;
+}
+.sd-level-paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0 36px;
+}
+.sd-level-paths a {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--am-line);
+  border-radius: 13px;
+  padding: 22px;
+  text-decoration: none;
+  color: var(--am-muted);
+  background: linear-gradient(135deg, var(--am-accent-soft), transparent);
+}
+.sd-level-paths strong {
+  font-size: 24px;
+  color: var(--am-accent);
+}
+.sd-reference-banner {
+  padding: 28px;
+  border: 1px solid var(--am-line);
+  border-radius: 16px;
+  background: linear-gradient(130deg, var(--am-accent-soft), var(--am-panel));
+  margin: 24px 0;
+}
+.sd-reference-banner h2 {
+  font-size: 25px;
+  line-height: 1.4;
+  margin: 12px 0;
+}
+.sd-reference-banner p {
+  margin: 14px 0;
+}
+.sd-reference-banner .sd-problem-actions {
+  margin-top: 22px;
+}
+.sd-problem-scope {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 30px;
+  margin: 28px 0;
+}
+.sd-problem-scope h2,
+.sd-problem-scope h3 {
+  margin-bottom: 18px;
+}
+.sd-problem-scope p {
+  margin: 13px 0;
+}
+.sd-problem-detail > section {
+  margin: 32px 0;
+}
+.sd-problem-detail > section > h2 {
+  margin-bottom: 24px;
+}
+.sd-learning-modes {
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--am-line);
+}
+.sd-problem-learning {
+  margin-bottom: 40px;
+}
+.sd-clarification,
+.sd-requirement {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--am-line);
+}
+.sd-clarification details {
+  margin-top: 16px;
+}
+.sd-clarification summary,
+.sd-deep-dive > summary {
+  cursor: pointer;
+  color: var(--am-accent);
+}
+.sd-requirement h4 {
+  margin: 8px 0;
+}
+.sd-deep-dive {
+  margin: 14px 0;
+  padding: 20px 24px;
+  border: 1px solid var(--am-line);
+  border-radius: 12px;
+  background: var(--am-panel);
+}
+.sd-deep-dive[open] > summary {
+  margin-bottom: 24px;
+}
+.sd-deep-dive > summary {
+  font-weight: 600;
+}
+.sd-deep-dive p {
+  margin: 14px 0;
+}
+.sd-decision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.sd-decision-grid section {
+  padding: 20px;
+  border: 1px solid var(--am-line);
+  border-radius: 12px;
+}
+.sd-capacity-inputs,
+.sd-capacity-output {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 22px 0;
+}
+.sd-capacity-output > div {
+  padding: 18px;
+  background: var(--am-accent-soft);
+  border-radius: 10px;
+}
+.sd-capacity-output dt {
+  font-size: 12px;
+}
+.sd-capacity-output dd {
+  font-size: 24px;
+  color: var(--am-accent);
+  margin: 6px 0;
+}
+.sd-capacity-output small {
+  font-size: 11px;
+  color: var(--am-muted);
+}
+.sd-replay {
+  margin: 26px 0;
+}
+.sd-replay-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.sd-replay-heading h2 {
+  margin: 12px 0;
+}
+.sd-replay-timeline {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 18px 0 24px;
+}
+.sd-replay-timeline button {
+  flex: 0 0 160px;
+  text-align: left;
+  font-size: 12px;
+}
+.sd-replay-timeline b {
+  display: block;
+  color: var(--am-accent);
+  margin-bottom: 5px;
+}
+.sd-replay-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(360px, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+.sd-transcript,
+.sd-reasoning {
+  padding: 22px;
+  border: 1px solid var(--am-line);
+  border-radius: 14px;
+  background: var(--am-panel);
+}
+.sd-transcript h3 {
+  margin-bottom: 22px;
+}
+.sd-transcript > div {
+  padding: 18px 0;
+  border-top: 1px solid var(--am-line);
+}
+.sd-transcript .is-candidate {
+  border-left: 2px solid var(--am-accent);
+  padding: 18px;
+  margin: 12px -4px;
+  background: var(--am-accent-soft);
+  border-radius: 0 10px 10px 0;
+}
+.sd-transcript p {
+  margin-top: 10px;
+}
+.sd-reasoning {
+  grid-column: 1/-1;
+}
+.sd-reasoning dl {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+}
+.sd-reasoning dt {
+  color: var(--am-accent);
+  font-weight: 600;
+}
+.sd-reasoning dd {
+  margin: 0;
+  color: var(--am-muted);
+}
+.sd-replay-canvas {
+  min-width: 0;
+}
+.sd-replay-canvas > p {
+  margin: 16px 0;
+}
+.sd-replay-canvas .sd-flow {
+  min-height: 380px;
+}
+.sd-replay-canvas > button {
+  margin: 8px 0 20px;
+}
+.sd-guided-experience {
+  margin: 28px 0;
+  padding: 28px;
+  border: 1px solid var(--am-line);
+  border-radius: 16px;
+  background: var(--am-panel);
+  max-width: 1000px;
+}
+.sd-guided-experience h2 {
+  margin: 14px 0;
+}
+.sd-guided-experience > p {
+  margin: 16px 0;
+}
+.sd-guided-experience textarea {
+  min-height: 150px;
+  resize: vertical;
+}
+.sd-guided-experience fieldset {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid var(--am-line);
+  border-radius: 10px;
+}
+.sd-guided-experience fieldset label {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin: 14px 0;
+}
+.sd-guided-experience input[type="radio"] {
+  accent-color: var(--am-accent);
+}
+.sd-guided-reference {
+  margin: 24px 0;
+}
+.sd-guided-reference p {
+  margin: 14px 0;
+}
+.sd-failure-explorer h4 {
+  margin: 24px 0;
+}
+.sd-failure-explorer .sd-problem-actions {
+  margin: 16px 0;
+}
+#lesson-reading {
+  scroll-margin-top: 120px;
+}
+@media (min-width: 1700px) {
+  .sd-replay-layout {
+    grid-template-columns: minmax(220px, 1fr) minmax(480px, 2fr) minmax(
+        240px,
+        1fr
+      );
+  }
+  .sd-reasoning {
+    grid-column: auto;
+  }
+  .sd-reasoning dl {
+    display: block;
+  }
+  .sd-reasoning dd {
+    margin: 8px 0 20px;
+  }
+}
+@media (max-width: 1200px) {
+  .sd-problem-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sd-replay-layout {
+    grid-template-columns: 1fr;
+  }
+  .sd-transcript {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .sd-transcript h3,
+  .sd-transcript > .sd-help {
+    grid-column: 1/-1;
+  }
+  .sd-problem-card.is-list {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+@media (max-width: 700px) {
+  .sd-library,
+  .sd-problem-detail {
+    padding: 20px 18px 50px;
+  }
+  .sd-problem-grid,
+  .sd-level-paths,
+  .sd-problem-scope,
+  .sd-decision-grid,
+  .sd-transcript {
+    grid-template-columns: 1fr;
+  }
+  .sd-library-filters,
+  .sd-capacity-inputs,
+  .sd-capacity-output {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+    gap: 12px;
+  }
+  .sd-problem-card.is-list {
+    display: flex;
+  }
+  .sd-problem-card,
+  .sd-reference-banner,
+  .sd-guided-experience {
+    padding: 20px;
+  }
+  .sd-deep-dive {
+    padding: 18px;
+  }
+  .sd-replay-heading .sd-stage-controls {
+    flex-wrap: wrap;
+  }
+  .sd-reasoning dl {
+    display: block;
+  }
+  .sd-reasoning dd {
+    margin: 8px 0 18px;
+  }
+  .sd-learning-modes {
+    align-items: stretch;
+  }
+  .sd-learning-modes > * {
+    flex: 1 1 42%;
+    text-align: center;
+  }
+  .sd-replay-canvas .sd-flow {
+    min-height: 320px;
+  }
+}
