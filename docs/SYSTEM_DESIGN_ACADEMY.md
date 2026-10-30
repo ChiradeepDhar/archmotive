@@ -28,14 +28,15 @@ aftermerge-content/
   academy/templates.json          # reusable architecture graphs, loaded on demand
   lib/academy.mjs                  # validation and immutable asset build
   academy-tests/                  # content, diagram, release integrity
-  dist/academy/                    # public CDN deployment artifact ONLY
+  dist/academy/                    # public catalog (metadata + previews): the only deployed artifact
+  dist/academy-private/bundle.json # lesson/template/example bodies: published to Supabase, never deployed
 ```
 
 No full lessons or Java examples remain in `src/system-design`. The app owns reader components, generic playground tools, type/schema validation, and personal learning state. `catalog.ts` fetches metadata first, then a selected lesson or source file. There are no per-lesson imports or frontend route registrations.
 
-The catalog maps stable slugs to SHA-256 paths. Assets are bounded, hash-verified, and cached in IndexedDB under a separate public-content namespace. Duplicate concurrent downloads share a request. The cache retains at most 80 entries; previously opened content may be available offline, but unseen lessons still require the network. Catalog errors, incompatible content, and missing assets have explicit retry states. If an old asset was retired, the reader refreshes the catalog and retries the current version once.
+**Access.** The public catalog maps stable slugs to SHA-256 hashes and carries a short preview of each lesson, so visitors can browse and read previews without an account. Full lessons, Java examples and playground templates are private (migration `0013_protected_academy.sql`): signed-in learners read them through the `academy_asset(sha256)` RPC, which serves only the current release or one retired within 30 days. Signed out, a lesson shows its preview and a sign-in prompt. Bodies are bounded, hash-verified, and cached per account (`academy:<owner>:asset:<sha>`) for 7 days, then re-fetched (and so re-authorised); the cache is cleared on sign-out and with the account's local data, and the pre-October shared cache (`academy-cdn:asset:`) is deleted on first use. Duplicate concurrent downloads share a request. The cache retains at most 80 entries; previously opened content may be available offline, but unseen lessons still require the network. Catalog errors, incompatible content, and missing assets have explicit retry states. If an old asset was retired, the reader refreshes the catalog and retries the current version once.
 
-Set **`VITE_ACADEMY_CONTENT_URL`** to the public HTTPS content base URL. The build adds only that origin to CSP `connect-src`. No third-party executable scripts are loaded. Public content uses credential-free requests; private notes, bookmarks, and completion never go to the content CDN. Mermaid remains strict and its SVG output is sanitized with DOMPurify. React Flow and Mermaid are lazy-loaded.
+Set **`VITE_ACADEMY_CONTENT_URL`** to the public HTTPS catalog base URL. The build adds only that origin to CSP `connect-src`. No third-party executable scripts are loaded. Catalog requests are credential-free; private notes, bookmarks and completion never go to the content site. Production CI refuses to deploy if any lesson body is anonymously readable there (`scripts/check-academy-source.mjs`). Mermaid remains strict and its SVG output is sanitized with DOMPurify. React Flow and Mermaid are lazy-loaded.
 
 For local development, run `npm run build:academy` in the sibling content repo. Vite dev and preview serve only its catalog and hash-named assets through `/__academy/`. This middleware is not shipped in the frontend build. `ACADEMY_CONTENT_DIR` can override the local artifact directory.
 

@@ -32,9 +32,9 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 
 | ID | Finding (short) | Stage | Status | Evidence |
 |---|---|---|---|---|
-| F01 | Academy bodies publicly downloadable | 1 | Planned | Baseline above |
-| F02 | Protected bodies cached without re-checking access | 1 | Planned | |
-| F03 | Content caches not scoped to the account | 1 (Academy), 3 | Planned | |
+| F01 | Academy bodies publicly downloadable | 1 | Local ✓, Owner | Bodies only in private tables (0013); public build is catalog + previews (content `academy-tests`); CI refuses deploy if a body is public |
+| F02 | Protected bodies cached without re-checking access | 1 | Local ✓ | Per-account cache, 7-day expiry then re-fetch through the RPC, cleared on sign-out; `tests/academy/content.test.ts` |
+| F03 | Content caches not scoped to the account | 1 (Academy), 3 | Local ✓ (Academy) | Academy bodies keyed per account and deleted with the account's local data; exercise cache (public content) unchanged |
 | F04 | Homepage reads the catalog from the database | 2 | Planned | Baseline above |
 | F05 | 30 s analytics heartbeat; retries after exhaustion | 2 | Planned | |
 | F06 | Analytics budget row contention | 2 (measure), later | Planned | |
@@ -49,7 +49,7 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 | F15 | No tested backup or restore | 0 | Local ✓, Owner | `.github/workflows/backup.yml`, synthetic drill on PRs; needs `BACKUP_DB_URL`, `BACKUP_PASSPHRASE` |
 | F16 | Deploy not gated on security checks; no version manifest | 0 | Local ✓ | `ci.yml`: deploy needs `verify` (with `npm audit`) and `secrets` (gitleaks); `release.json`; `smoke` job |
 | F17 | No capacity evidence | 9 | Planned | |
-| F18 | Broad catalog; academy cache by count, not bytes | 1 | Planned | |
+| F18 | Broad catalog; academy cache by count, not bytes | 1, later | Partial | Per-account cap of 80 bodies; byte budget and catalog sharding still to do |
 | F19 | Outdated deployment docs | Each stage | Planned | |
 | F20 | `lab_submissions` grows without limit | 4 | Planned | |
 | F21 | Client-supplied ordering times | 3 | Planned | |
@@ -78,3 +78,31 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   - add `BACKUP_DB_URL` and `BACKUP_PASSPHRASE`;
   - run the Backup workflow once;
   - run the inventory blocks and share the aggregates.
+
+### Stage 1: protected Academy delivery
+
+- **Migration `0013_protected_academy.sql`:**
+  - `academy_assets`: Postgres checks each body's SHA-256 and size.
+  - `academy_releases`: one current release at a time.
+  - `academy_activate_release()`: refuses a release with missing assets; doubles as rollback.
+  - `academy_asset()`: signed-in only; current release, or one retired within 30 days.
+  - No grants to visitors or learners. The publisher can add, but not rewrite or delete.
+- **Content repository:**
+  - The build splits into a public catalog with previews and a private bundle.
+  - `publish:academy` publishes the bundle in one transaction.
+  - `academy.yml` runs validate → publish (DB) → deploy (catalog only), plus a manual `retire`
+    job that deletes old Pages deployments still holding bodies.
+- **App:**
+  - The reader fetches bodies through the RPC, using a per-account cache.
+  - Signed out, a lesson shows its preview and a sign-in prompt.
+  - The old shared cache is purged, and the account's cache is cleared on sign-out.
+  - `check-academy-source.mjs` now fails a deploy if any body is publicly readable.
+- **Rollout order (owner)**, to avoid lessons breaking in between:
+  1. Apply 0013.
+  2. Add `CLOUDFLARE_*` secrets to the content repository.
+  3. Merge the content PR, which publishes bodies to the database and then deploys the catalog
+     only.
+  4. Merge the app PR right after.
+  5. Run the Academy workflow manually with *retire_old_deployments*.
+
+  Between steps 3 and 4 (a few minutes), the old app can't load lessons it hasn't cached.

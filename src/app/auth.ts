@@ -3,7 +3,7 @@
 // control: learner code runs in the visitor's own browser either way, and data in the cloud
 // is protected by row-level security on the server.
 
-export type GateReason = "run" | "variations" | "checkpoint" | "restore" | "reset" | "compare" | "progress" | "coach" | "solution" | "expired";
+export type GateReason = "run" | "variations" | "checkpoint" | "restore" | "reset" | "compare" | "progress" | "coach" | "solution" | "lesson" | "expired";
 
 export const GATE_COPY: Record<GateReason, { title: string; body: string }> = {
   run: { title: "Sign in to run your code", body: "Running a scenario, and the results that come with it, needs a free account." },
@@ -15,6 +15,7 @@ export const GATE_COPY: Record<GateReason, { title: string; body: string }> = {
   progress: { title: "Sign in to keep your progress", body: "Your chapters, drills and history are saved to your account and sync across devices." },
   coach: { title: "Sign in to use the coach", body: "The AI coach reads your code and your latest run; it is part of Premium and needs an account." },
   solution: { title: "Sign in to view the solution", body: "Opening a solution is recorded on your account, so the points rule is the same on every device." },
+  lesson: { title: "Sign in to read the full lesson", body: "Previews are open to everyone. Full lessons, code examples and playground templates need a free account." },
   expired: { title: "Your session has ended", body: "Sign in again to keep running scenarios and syncing. Your work is still on this device." },
 };
 

@@ -7,10 +7,23 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { contentBase, readAsset, readCatalog, readLesson } from "./catalog";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useApp } from "@/app/AppContext";
+import { supabase } from "@/app/supabase";
+import {
+  SignInRequiredError,
+  contentBase,
+  httpAccess,
+  readAsset,
+  readCatalog,
+  readLesson,
+  type AssetAccess,
+} from "./catalog";
 import type { AcademyCatalog, CodeAsset, Lesson, LessonSummary } from "./types";
 interface Value {
   catalog: AcademyCatalog | null;
+  /** False while the learner is not signed in: lessons show their preview only. */
+  canRead: boolean;
   status: "loading" | "ready" | "offline" | "error";
   error: string;
   retry: () => void;
@@ -18,6 +31,18 @@ interface Value {
   loadCode: (asset: CodeAsset) => Promise<string>;
 }
 const Context = createContext<Value | null>(null);
+
+/** A lesson, template or example body, read as the signed-in learner (migration 0013). */
+async function rpcAsset(sb: SupabaseClient, sha256: string): Promise<string> {
+  const { data, error } = await sb.rpc("academy_asset", { p_sha256: sha256 });
+  if (error) {
+    if (error.code === "28000") throw new SignInRequiredError();
+    if (error.code === "P0002") throw new Error("This lesson is not in the current release. Refresh the page to load the latest course.");
+    throw new Error("The lesson could not be loaded. Check your connection and try again.");
+  }
+  if (typeof data !== "string") throw new Error("The lesson could not be loaded.");
+  return data;
+}
 export function AcademyContentProvider({ children }: { children: ReactNode }) {
   const base = useMemo(
     () =>
@@ -27,6 +52,14 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
       ),
     [],
   );
+  const { owner, account, cloud } = useApp();
+  // Signed-in learners read through the database; a local build without accounts reads the dev
+  // server. Signed out (or with an expired session) there is no access: previews only.
+  const access = useMemo<AssetAccess | null>(() => {
+    const sb = supabase();
+    if (cloud && sb) return account && !account.expired ? { owner, fetch: (asset) => rpcAsset(sb, asset.sha256) } : null;
+    return base ? httpAccess(base, owner) : null;
+  }, [cloud, account, owner, base]);
   const [catalog, setCatalog] = useState<AcademyCatalog | null>(null),
     [status, setStatus] = useState<Value["status"]>("loading"),
     [error, setError] = useState("");
@@ -70,8 +103,9 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
     async (entry: LessonSummary) => {
       if (!base) throw new Error("Course library unavailable.");
       try {
-        return await readLesson(base, entry);
+        return await readLesson(entry, access);
       } catch (original) {
+        if (original instanceof SignInRequiredError) throw original;
         // An open tab may reference a release older than the CDN retention window.
         const latest = await readCatalog(base, true).catch(() => null);
         const replacement = latest?.catalog.lessons.find(
@@ -84,24 +118,24 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
           replacement.sha256 === entry.sha256
         )
           throw original;
-        const lesson = await readLesson(base, replacement);
+        const lesson = await readLesson(replacement, access);
         setCatalog(latest.catalog);
         return lesson;
       }
     },
-    [base],
+    [base, access],
   );
   const loadCode = useCallback(
     (asset: CodeAsset) => {
       if (!base)
         return Promise.reject(new Error("Course library unavailable."));
-      return readAsset(base, asset);
+      return readAsset(asset, access);
     },
-    [base],
+    [base, access],
   );
   return (
     <Context.Provider
-      value={{ catalog, status, error, retry, loadLesson, loadCode }}
+      value={{ catalog, canRead: !!access, status, error, retry, loadLesson, loadCode }}
     >
       {children}
     </Context.Provider>
@@ -118,6 +152,7 @@ export function useLesson(entry: LessonSummary | undefined) {
     hash: string;
     lesson?: Lesson;
     error?: string;
+    locked?: boolean;
   }>({ hash: "" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -132,6 +167,7 @@ export function useLesson(entry: LessonSummary | undefined) {
         if (live)
           setState({
             hash: entry.sha256,
+            locked: e instanceof SignInRequiredError,
             error:
               e instanceof Error
                 ? e.message
@@ -145,6 +181,7 @@ export function useLesson(entry: LessonSummary | undefined) {
   return {
     lesson: state.hash === entry?.sha256 ? state.lesson : undefined,
     error: state.hash === entry?.sha256 ? state.error : undefined,
+    locked: state.hash === entry?.sha256 && !!state.locked,
     retry: () => setAttempt((a) => a + 1),
   };
 }

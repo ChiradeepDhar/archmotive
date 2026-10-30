@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SignInRequiredError } from "../catalog";
 import { useAcademyContent } from "../ContentProvider";
 import type { CodeAsset } from "../types";
 function Highlight({ text }: { text: string }) {
@@ -78,8 +79,13 @@ export default function JavaReference({ files }: { files: CodeAsset[] }) {
         .then((text) => {
           if (live) setSource(text);
         })
-        .catch(() => {
-          if (live) setError("This source file could not be loaded.");
+        .catch((e) => {
+          if (live)
+            setError(
+              e instanceof SignInRequiredError
+                ? "Sign in again to load the source files."
+                : "This source file could not be loaded.",
+            );
         });
     return () => {
       live = false;
