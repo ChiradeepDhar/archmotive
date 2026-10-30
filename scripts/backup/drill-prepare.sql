@@ -1,5 +1,9 @@
 -- Prepares an empty Postgres database for a restore drill: the Supabase roles that policies and
 -- grants name, and the auth.uid() function that policies call. Auth tables come from the dump.
+-- Runs only against the drill's throwaway database (never production).
+
+-- pg_dump 17 recreates the public schema when it is selected, so the empty default one goes first.
+drop schema if exists public cascade;
 do $$
 declare r text;
 begin
