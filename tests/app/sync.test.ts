@@ -9,30 +9,58 @@ const UID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OWNER = `u:${UID}`;
 const T = Date.UTC(2026, 9, 27, 10);
 
-/** An in-memory stand-in for Supabase, already scoped to one user as RLS would be. */
+/**
+ * An in-memory stand-in for Supabase, already scoped to one user as RLS would be. Like the database
+ * (migration 0015) it stamps every write with a server sequence number and receipt time, and a
+ * deleted checkpoint or run leaves a tombstone.
+ */
 class FakeRemote implements Remote {
-  tables: Record<Table, Record<string, unknown>[]> = { workspaces: [], checkpoints: [], runs: [], progress: [] };
+  tables: Record<Table, Record<string, unknown>[]> = { workspaces: [], checkpoints: [], runs: [], progress: [], sync_tombstones: [] };
   fail: RemoteError | null = null;
   calls: string[] = [];
+  seq = 0;
+  /** Server clock for receipt times; tests move it to make rows "settled". */
+  clock = Date.UTC(2026, 9, 27, 10);
   private key(table: Table, row: Record<string, unknown>) {
     return table === "workspaces" ? `${row.key}` : table === "progress" ? `${row.user_id}` : `${row.id}`;
+  }
+  private stamp(row: Record<string, unknown>) {
+    return { ...row, server_seq: ++this.seq, server_received_at: new Date(this.clock).toISOString() };
   }
   async upsert(table: Table, rows: object[], opts?: { ignoreDuplicates?: boolean }) {
     this.calls.push(`upsert ${table}`);
     if (this.fail) throw this.fail;
     for (const r of rows as Record<string, unknown>[]) {
+      if (this.tables.sync_tombstones.some((t) => t.table_name === table && t.record_key === r.id)) continue; // no resurrection
       const i = this.tables[table].findIndex((x) => this.key(table, x) === this.key(table, r));
-      if (i < 0) this.tables[table].push(structuredClone(r));
-      else if (!opts?.ignoreDuplicates) this.tables[table][i] = structuredClone(r);
+      if (i < 0) this.tables[table].push(this.stamp(structuredClone(r)));
+      else if (!opts?.ignoreDuplicates) this.tables[table][i] = this.stamp(structuredClone(r));
     }
   }
   async remove(table: Table, match: Record<string, string>) {
     if (this.fail) throw this.fail;
-    this.tables[table] = this.tables[table].filter((r) => !Object.entries(match).every(([k, v]) => r[k] === v));
+    const gone = this.tables[table].filter((r) => Object.entries(match).every(([k, v]) => r[k] === v));
+    this.tables[table] = this.tables[table].filter((r) => !gone.includes(r));
+    for (const r of gone) this.tombstone(table, String(r.id));
   }
-  async list<T>(table: Table) {
+  /** What the server's pruning or another device's delete leaves behind. */
+  tombstone(table: Table, id: string) {
+    this.tables[table] = this.tables[table].filter((r) => r.id !== id);
+    this.tables.sync_tombstones.push({ table_name: table, record_key: id, server_seq: ++this.seq, deleted_at: new Date(this.clock).toISOString() });
+  }
+  /** A row written straight into the cloud, as another device would. */
+  put(table: Table, row: Record<string, unknown>) {
+    this.tables[table].push(this.stamp(structuredClone(row)));
+  }
+  pages: string[] = [];
+  async page<T>(table: Table, _columns: string, afterSeq: number, limit: number) {
+    this.pages.push(`${table}>${afterSeq}`);
     if (this.fail) throw this.fail;
-    return structuredClone(this.tables[table]) as T[];
+    // Rows put in by older tests without a stamp get one now.
+    this.tables[table] = this.tables[table].map((r) => (r.server_seq === undefined ? this.stamp(r) : r));
+    return structuredClone(
+      this.tables[table].filter((r) => Number(r.server_seq) > afterSeq).sort((a, b) => Number(a.server_seq) - Number(b.server_seq)).slice(0, limit),
+    ) as T[];
   }
 }
 
@@ -190,5 +218,81 @@ describe("pull", () => {
     expect(Object.keys(merged.chapters).sort()).toEqual(["1", "2"]);
     expect(merged.xp).toBe(200);
     expect((remote.tables.progress[0].data as { xp: number }).xp).toBe(200);
+  });
+});
+
+describe("incremental pull (server order, pages, tombstones)", () => {
+  const remoteRun = (id: string, n = 1) => ({
+    id, user_id: UID, workspace_key: "project", mission_id: "ch1", scenario_id: "booking.ch1", scenario_version: 1, seed: n,
+    runner_version: "qjs-sim-1.0", verdict: "failed", run_status: "completed", passed: 0, total: 3, checks: [], created_at: new Date(T).toISOString(),
+  });
+
+  it("reads every row page by page, with no cut-off at 200", async () => {
+    const remote = new FakeRemote();
+    // Named checkpoints are never pruned, so all 250 must arrive (the old pull stopped at 200).
+    for (let i = 0; i < 250; i++)
+      remote.put("checkpoints", { id: `cp_bulk${String(i).padStart(4, "0")}`, user_id: UID, workspace_key: "project", label: `Saved ${i}`, files: {}, auto: false, mission_id: null, created_at: new Date(T).toISOString() });
+    await start(remote).pull();
+    expect(await db.getCheckpoint("cp_bulk0000")).toBeTruthy();
+    expect(await db.getCheckpoint("cp_bulk0249")).toBeTruthy();
+    expect(remote.pages.filter((p) => p.startsWith("checkpoints>")).length).toBe(3); // 100 + 100 + 50
+  });
+
+  it("asks only for what changed since the last settled pull", async () => {
+    const remote = new FakeRemote();
+    remote.put("runs", remoteRun("run_old00001"));
+    remote.clock += 120_000; // later writes make the first one settled
+    remote.put("runs", remoteRun("run_new00001"));
+    await start(remote).pull();
+    remote.pages = [];
+    await engine!.pull();
+    // The settled run is not read again; the recent one is (it may still have company arriving).
+    expect(remote.pages).toContain("runs>1");
+  });
+
+  it("removes this device's copy of a checkpoint deleted elsewhere, and of runs the server pruned", async () => {
+    const remote = new FakeRemote();
+    remote.put("checkpoints", { id: "cp_shared001", user_id: UID, workspace_key: "project", label: "Mine", files: {}, auto: false, mission_id: null, created_at: new Date(T).toISOString() });
+    remote.put("runs", remoteRun("run_pruned01"));
+    await start(remote).pull();
+    expect(await db.getCheckpoint("cp_shared001")).toBeTruthy();
+    expect(await db.getRun("run_pruned01")).toBeTruthy();
+    remote.tombstone("checkpoints", "cp_shared001");
+    remote.tombstone("runs", "run_pruned01");
+    await engine!.pull();
+    expect(await db.getCheckpoint("cp_shared001")).toBeUndefined();
+    expect(await db.getRun("run_pruned01")).toBeUndefined();
+  });
+
+  it("never re-uploads a record the server deleted, even from a device that was offline", async () => {
+    const remote = new FakeRemote();
+    remote.tombstone("runs", "run_local001");
+    await db.putRun(run(OWNER)); // made offline, before learning of the deletion
+    expect(await start(remote).flush()).toBe(0);
+    expect(remote.tables.runs).toEqual([]);
+  });
+
+  it("starts from the beginning again after this account's local data is deleted", async () => {
+    const remote = new FakeRemote();
+    remote.put("runs", remoteRun("run_keep0001"));
+    remote.clock += 120_000;
+    remote.put("runs", remoteRun("run_keep0002"));
+    await start(remote).pull();
+    await db.deleteOwner(OWNER);
+    remote.pages = [];
+    await engine!.pull();
+    expect(remote.pages).toContain("runs>0");
+    expect(await db.getRun("run_keep0001")).toBeTruthy();
+  });
+
+  it("explains a full cloud storage allowance and keeps the work on this device", async () => {
+    const remote = new FakeRemote();
+    remote.fail = new RemoteError("Cloud storage for your account is full. This change is kept on this device; delete old checkpoints in Settings to free space.", "rejected");
+    await db.putWorkspace(ws(OWNER, "big edit"));
+    let message = "";
+    engine = new SyncEngine(remote, UID, (s) => (message = s.message ?? message));
+    await engine.flush();
+    expect(message).toMatch(/storage for your account is full/);
+    expect((await db.getWorkspace(`${OWNER}|project`))?.files["src/reservations.js"]).toBe("big edit");
   });
 });

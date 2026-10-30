@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppContext";
 import { providerNames } from "@/app/auth";
 import { db, emptyProgress } from "@/app/store";
+import { supabase } from "@/app/supabase";
 import { AccountButton, SyncBadge } from "@/ui/Account";
 import { Button, Panel } from "@/ui/kit";
 import { PageHeader } from "@/ui/PageHeader";
@@ -144,6 +145,42 @@ function AccountPanel() {
   );
 }
 
+const mb = (bytes: number) => `${(bytes / 1048576).toFixed(bytes < 1048576 ? 2 : 1)} MB`;
+
+/** Cloud storage used by this account against its allowance (migration 0015). */
+function CloudStorage() {
+  const { account } = useApp();
+  const [usage, setUsage] = useState<{ bytes: number; budget: number } | null>(null);
+  useEffect(() => {
+    const sb = supabase();
+    if (!sb || !account || account.expired) return;
+    let live = true;
+    void sb.rpc("my_storage").then(({ data }) => {
+      const d = data as { bytes?: number; budget?: number } | null;
+      if (live && d && typeof d.bytes === "number" && typeof d.budget === "number") setUsage({ bytes: d.bytes, budget: d.budget });
+    });
+    return () => {
+      live = false;
+    };
+  }, [account]);
+  if (!usage) return null;
+  const share = Math.min(100, Math.round((usage.bytes / usage.budget) * 100));
+  return (
+    <div className="text-sm">
+      <div className="flex justify-between">
+        <span>Cloud storage</span>
+        <span className="text-muted">
+          {mb(usage.bytes)} of {mb(usage.budget)}
+        </span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded bg-panel-2" role="progressbar" aria-label="Cloud storage used" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100}>
+        <div className={share >= 90 ? "h-full bg-bad" : "h-full bg-accent"} style={{ width: `${share}%` }} />
+      </div>
+      {share >= 90 && <p className="mt-1 text-xs text-muted">Nearly full. Delete checkpoints you no longer need; work that cannot sync stays on this device.</p>}
+    </div>
+  );
+}
+
 export function Settings() {
   const { prefs, setPrefs, owner, account, setProgress, announce } = useApp();
   const { hash } = useLocation();
@@ -220,6 +257,7 @@ export function Settings() {
       <div id="settings-data"><Panel className="am-settings-panel space-y-3">
         <div className="am-settings-section-heading"><span>03 / KEEP WHAT YOU HAVE BUILT</span><h2>Your data</h2></div>
         <AnalyticsPreference />
+        <CloudStorage />
         <p className="text-sm text-muted">Export includes your code, checkpoints, notes, run summaries and progress.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={exportData}>Export as JSON</Button>

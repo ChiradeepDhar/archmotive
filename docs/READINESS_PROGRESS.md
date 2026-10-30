@@ -39,10 +39,10 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 | F05 | 30 s analytics heartbeat; retries after exhaustion | 2 | Local ✓ | Heartbeat ~4 min with jitter; `429 {reason:"daily"}` pauses every tab until UTC midnight; throttling honours Retry-After (`tests/app/analytics-tracker.test.ts`) |
 | F06 | Analytics budget row contention | 2 (measure), later | Planned | |
 | F07 | Analytics misses Academy and lab routes | 2 | Local ✓, Owner | Migration 0014 + collector: `/system-design`, `/lab/:lab` (`tests/db/analytics-routes.test.ts`); the `visits` function must be redeployed |
-| F08 | Sync pulls every workspace body; 200-row limit | 3 | Planned | |
+| F08 | Sync pulls every workspace body; 200-row limit | 3 | Local ✓ | Incremental pull by server sequence, pages of 100 until a short page, per-account watermark that only passes settled rows; `tests/app/sync.test.ts` (250 named checkpoints arrive; old limit was 200) |
 | F09 | Fixed retry schedule; role check every minute | 2 | Local ✓ | Sync retries jittered ×0.5–1.5; role snapshot reused for 10 min (was every 60 s and on every focus) |
-| F10 | No account-wide storage budget | 3 | Planned | |
-| F11 | Browser verdicts treated as solves | 3 (durable state), 8 (verified attempts) | Planned | |
+| F10 | No account-wide storage budget | 3 | Local ✓ | `account_usage` maintained by triggers on every write; growth past `ops.limits.account_bytes` (8 MB) refused with SQLSTATE 53400; Settings shows usage; `tests/db/durable-state.test.ts` |
+| F11 | Browser verdicts treated as solves | 3 (durable state), 8 (verified attempts) | Partial | First passes recorded as `kind = 'practice'` in `user_problem_state`; server-verified attempts are stage 8 |
 | F12 | Payments not live | Out of scope this round | — | |
 | F13 | AI cost settlement edge cases | Out of scope this round | — | |
 | F14 | No publishing or customer permissions | 0 (enum values), 5 | Local ✓ (values) | `tests/db/operations.test.ts` |
@@ -52,8 +52,8 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 | F18 | Broad catalog; academy cache by count, not bytes | 1, later | Partial | Per-account cap of 80 bodies; byte budget and catalog sharding still to do |
 | F19 | Outdated deployment docs | Each stage | Planned | |
 | F20 | `lab_submissions` grows without limit | 4 | Planned | |
-| F21 | Client-supplied ordering times | 3 | Planned | |
-| F22 | Pruning could erase solve evidence | 3 | Planned | |
+| F21 | Client-supplied ordering times | 3 | Local ✓ | `server_seq` / `server_received_at` set by trigger on every write (client values ignored); pruning orders by server sequence |
+| F22 | Pruning could erase solve evidence | 3 | Local ✓ | `user_problem_state` keeps the first pass; `reveal_solution` reads it; test prunes the passing run and the reveal is still free |
 | F23 | No customer read model | 5 | Planned | |
 | F24 | Retention only runs on writes | 4 | Planned | |
 
@@ -128,3 +128,23 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   - redeploy the `visits` Edge Function, which needs `SUPABASE_ACCESS_TOKEN` for
     `functions.yml` or a manual `supabase functions deploy visits`. Until then, Academy and lab
     pages are rejected by the old function (harmless: no count).
+
+### Stage 3: durable learner state and paged sync
+
+- **Migration `0015_durable_learner_state.sql`:**
+  - **Server ordering:** a server sequence and receipt time on every learner write. Pruning uses
+    them.
+  - **Tombstones:** deleting or pruning a checkpoint or run leaves a tombstone. Other devices apply
+    it, and an offline device can't upload the record again.
+  - **First passes:** `user_problem_state` keeps the first pass, backfilled from existing passes
+    and labelled `legacy`. `reveal_solution` reads it.
+  - **Storage budget:** a per-account byte budget, counted after each write so a skipped duplicate
+    isn't counted. Exceeding it raises SQLSTATE 53400.
+  - **`my_storage()`:** reports usage for Settings.
+- **Sync:** pulls by server sequence in pages, with a settle margin before the watermark advances.
+  Tombstones remove this device's copies. A storage-full error explains itself and keeps the work
+  locally.
+- **Not in this stage:** conditional saves (409 on a stale version). The existing
+  conflict-to-checkpoint behaviour is unchanged.
+- **Owner:** apply 0015. It backfills sequence numbers, first passes and storage usage in one go;
+  at the current size this takes seconds.
