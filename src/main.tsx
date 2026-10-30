@@ -24,6 +24,7 @@ const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.P
 const Privacy = lazy(() => import("./pages/Privacy").then((m) => ({ default: m.Privacy })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.Analytics })));
+const AdminCustomers = lazy(() => import("./pages/AdminCustomers").then((m) => ({ default: m.AdminCustomers })));
 const Academy = lazy(() => import("./system-design/Academy"));
 
 function Loading() {
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
       { path: "/premium", element: <Premium /> },
       { path: "/privacy", element: <Privacy /> },
       { path: "/analytics", element: <RequirePermission permission="analytics.read"><Analytics /></RequirePermission> },
+      { path: "/admin/customers", element: <RequirePermission permission="customers.read"><AdminCustomers /></RequirePermission> },
     ],
   },
   {

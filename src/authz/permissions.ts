@@ -1,4 +1,6 @@
-export const PERMISSIONS = ['analytics.read'] as const;
+export const PERMISSIONS = ['analytics.read', 'customers.read'] as const;
+/** Granted to the admin role only; a response giving one to anyone else is rejected. */
+const ADMIN_ONLY: readonly Permission[] = ['analytics.read', 'customers.read'];
 export type Permission = typeof PERMISSIONS[number];
 export type AppRole = 'guest' | 'learner' | 'admin';
 export type AccessStatus = 'loading' | 'ready' | 'unavailable';
@@ -16,7 +18,7 @@ export function parseAccess(value: unknown): Pick<AccessSnapshot, 'role' | 'perm
   const r = value as Record<string, unknown>;
   if ((r.role !== 'admin' && r.role !== 'learner') || !Array.isArray(r.permissions)
     || !r.permissions.every((p: unknown) => typeof p === 'string' && PERMISSIONS.includes(p as Permission))) return null;
-  if (r.role !== 'admin' && r.permissions.includes('analytics.read')) return null;
+  if (r.role !== 'admin' && r.permissions.some((p) => ADMIN_ONLY.includes(p as Permission))) return null;
   return { role: r.role, permissions: [...new Set(r.permissions)] as Permission[] };
 }
 export function permits(access: AccessSnapshot, permission: Permission): boolean {
