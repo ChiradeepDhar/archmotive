@@ -49,7 +49,8 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       LOCAL: postgres://postgres:postgres@localhost:5432
-      OUT: ${{ runner.temp }}/backup
+      # The runner context is not available at job level; the runner is ephemeral, so /tmp is private to this run.
+      OUT: /tmp/archmotive-backup
       SYNTHETIC: ${{ github.event_name == 'pull_request' || inputs.synthetic == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
