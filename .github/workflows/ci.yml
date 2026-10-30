@@ -57,6 +57,8 @@ jobs:
           VITE_ACADEMY_CONTENT_URL: ${{ vars.ACADEMY_CONTENT_URL }}
           # Public OAuth client ID. When set, Google sign-in returns to this site (src/app/googleSignIn.ts).
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # Sign-in providers shown before Supabase is asked (only when sign-in opens). Override with variable AUTH_PROVIDERS.
+          VITE_AUTH_PROVIDERS: ${{ vars.AUTH_PROVIDERS || 'google,github' }}
 
       - name: Record the release (commit and expected migration) in dist/release.json
         run: node scripts/release-manifest.mjs

@@ -287,7 +287,8 @@ export class SyncEngine {
 
   private scheduleRetry() {
     if (this.stopped || this.retryTimer) return;
-    const delay = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)];
+    // Jittered (×0.5–1.5), so devices that lost the connection together do not all retry together.
+    const delay = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)] * (0.5 + Math.random());
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.push();

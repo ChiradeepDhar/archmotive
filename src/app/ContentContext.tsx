@@ -15,13 +15,21 @@ interface ContentValue {
   chapters: CatalogEntry[];
   drills: CatalogEntry[];
   conceptTitle: (id: string) => string;
+  /** Starts loading the catalog; called by useContent(), so pages that never read it never fetch it. */
+  want: () => void;
 }
 
 const Ctx = createContext<ContentValue | null>(null);
 
-/** The catalog: shown from this device's cache at once, then refreshed from the registry. */
+/**
+ * The catalog: shown from this device's cache at once, then refreshed from the registry. Nothing is
+ * read until a page asks for it, so the homepage and pages that do not list exercises make no
+ * registry requests (finding F04).
+ */
 export function ContentProvider({ children }: { children: ReactNode }) {
   const source = useMemo(() => contentSource(), []);
+  const [wanted, setWanted] = useState(false);
+  const want = useCallback(() => setWanted(true), []);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [status, setStatus] = useState<CatalogStatus>(source ? "loading" : "unconfigured");
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +37,7 @@ export function ContentProvider({ children }: { children: ReactNode }) {
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
 
   useEffect(() => {
-    if (!source) return;
+    if (!source || !wanted) return;
     let live = true;
     (async () => {
       const cached = await cachedCatalog(source).catch(() => undefined);
@@ -49,12 +57,13 @@ export function ContentProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [source, attempt]);
+  }, [source, wanted, attempt]);
 
   useEffect(() => {
+    if (!wanted) return;
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
-  }, [retry]);
+  }, [retry, wanted]);
 
   const value = useMemo<ContentValue>(() => {
     const byId = new Map((catalog?.exercises ?? []).map((e) => [e.id, e]));
@@ -68,8 +77,9 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       chapters: catalog ? chaptersOf(catalog) : [],
       drills: catalog ? drillsOf(catalog) : [],
       conceptTitle: (id) => conceptTitle(catalog, id),
+      want,
     };
-  }, [source, catalog, status, error, retry]);
+  }, [source, catalog, status, error, retry, want]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -77,5 +87,7 @@ export function ContentProvider({ children }: { children: ReactNode }) {
 export function useContent(): ContentValue {
   const v = useContext(Ctx);
   if (!v) throw new Error("useContent must be used inside ContentProvider");
+  const { want } = v;
+  useEffect(want, [want]);
   return v;
 }

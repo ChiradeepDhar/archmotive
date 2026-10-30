@@ -35,12 +35,12 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 | F01 | Academy bodies publicly downloadable | 1 | Local ✓, Owner | Bodies only in private tables (0013); public build is catalog + previews (content `academy-tests`); CI refuses deploy if a body is public |
 | F02 | Protected bodies cached without re-checking access | 1 | Local ✓ | Per-account cache, 7-day expiry then re-fetch through the RPC, cleared on sign-out; `tests/academy/content.test.ts` |
 | F03 | Content caches not scoped to the account | 1 (Academy), 3 | Local ✓ (Academy) | Academy bodies keyed per account and deleted with the account's local data; exercise cache (public content) unchanged |
-| F04 | Homepage reads the catalog from the database | 2 | Planned | Baseline above |
-| F05 | 30 s analytics heartbeat; retries after exhaustion | 2 | Planned | |
+| F04 | Homepage reads the catalog from the database | 2 | Local ✓ | `tests/app/anonymous-isolation.test.ts`: the homepage with accounts on makes no Supabase request (fails on the previous code with exactly the live baseline's calls); the catalog loads on first use |
+| F05 | 30 s analytics heartbeat; retries after exhaustion | 2 | Local ✓ | Heartbeat ~4 min with jitter; `429 {reason:"daily"}` pauses every tab until UTC midnight; throttling honours Retry-After (`tests/app/analytics-tracker.test.ts`) |
 | F06 | Analytics budget row contention | 2 (measure), later | Planned | |
-| F07 | Analytics misses Academy and lab routes | 2 | Planned | |
+| F07 | Analytics misses Academy and lab routes | 2 | Local ✓, Owner | Migration 0014 + collector: `/system-design`, `/lab/:lab` (`tests/db/analytics-routes.test.ts`); the `visits` function must be redeployed |
 | F08 | Sync pulls every workspace body; 200-row limit | 3 | Planned | |
-| F09 | Fixed retry schedule; role check every minute | 2 | Planned | |
+| F09 | Fixed retry schedule; role check every minute | 2 | Local ✓ | Sync retries jittered ×0.5–1.5; role snapshot reused for 10 min (was every 60 s and on every focus) |
 | F10 | No account-wide storage budget | 3 | Planned | |
 | F11 | Browser verdicts treated as solves | 3 (durable state), 8 (verified attempts) | Planned | |
 | F12 | Payments not live | Out of scope this round | — | |
@@ -106,3 +106,25 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   5. Run the Academy workflow manually with *retire_old_deployments*.
 
   Between steps 3 and 4 (a few minutes), the old app can't load lessons it hasn't cached.
+
+### Stage 2: anonymous traffic off the database
+
+- **Catalog:** `ContentProvider` loads only when a page reads it.
+- **Sign-in providers:** listed from `VITE_AUTH_PROVIDERS` (CI default `google,github`). Supabase
+  Auth settings are fetched only when the sign-in dialog opens.
+- **Analytics:**
+  - Heartbeat about every 4 minutes, with jitter.
+  - The daily cap is a 429 with `reason` and `Retry-After`, and every tab pauses until UTC
+    midnight. Throttling only backs off.
+  - The coarse `/system-design` and `/lab/:lab` routes are recorded (migration
+    `0014_analytics_routes.sql`).
+  - The owner report states its coverage limits.
+- **Role check:** refreshed after 10 minutes, not on every focus.
+- **Sync:** retries jittered.
+- **Migration numbers from here:** stage 3 is 0015, stage 4 0016, stage 5 0017, stage 7 0018 and
+  stage 8 0019.
+- **Owner:**
+  - apply 0014;
+  - redeploy the `visits` Edge Function, which needs `SUPABASE_ACCESS_TOKEN` for
+    `functions.yml` or a manual `supabase functions deploy visits`. Until then, Academy and lab
+    pages are rejected by the old function (harmless: no count).
