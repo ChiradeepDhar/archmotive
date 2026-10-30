@@ -46,16 +46,16 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
 | F12 | Payments not live | Out of scope this round | — | |
 | F13 | AI cost settlement edge cases | Out of scope this round | — | |
 | F14 | No publishing or customer permissions | 0 (enum values), 5 | Local ✓ (values) | `tests/db/operations.test.ts` |
-| F15 | No tested backup or restore | 0 | Local ✓, Owner | `.github/workflows/backup.yml`, synthetic drill on PRs; needs `BACKUP_DB_URL`, `BACKUP_PASSPHRASE` |
+| F15 | No tested backup or restore | 0 | CI ✓ (synthetic), Owner | Synthetic drill green in CI on 30 Oct (17,490-byte encrypted dump of 26 tables restored, counts/policies/functions matched, recorded); production drill needs `BACKUP_DB_URL`, `BACKUP_PASSPHRASE` |
 | F16 | Deploy not gated on security checks; no version manifest | 0 | Local ✓ | `ci.yml`: deploy needs `verify` (with `npm audit`) and `secrets` (gitleaks); `release.json`; `smoke` job |
 | F17 | No capacity evidence | 9 | Planned | |
 | F18 | Broad catalog; academy cache by count, not bytes | 1, later | Partial | Per-account cap of 80 bodies; byte budget and catalog sharding still to do |
 | F19 | Outdated deployment docs | Each stage | Planned | |
-| F20 | `lab_submissions` grows without limit | 4 | Planned | |
+| F20 | `lab_submissions` grows without limit | 4 | Local ✓ | Payload expiry by verdict, compacted (not deleted) by `ops.run_retention`; `tests/db/retention.test.ts` |
 | F21 | Client-supplied ordering times | 3 | Local ✓ | `server_seq` / `server_received_at` set by trigger on every write (client values ignored); pruning orders by server sequence |
 | F22 | Pruning could erase solve evidence | 3 | Local ✓ | `user_problem_state` keeps the first pass; `reveal_solution` reads it; test prunes the passing run and the reveal is still free |
 | F23 | No customer read model | 5 | Planned | |
-| F24 | Retention only runs on writes | 4 | Planned | |
+| F24 | Retention only runs on writes | 4 | Local ✓, Owner | One scheduled job with a run ledger, backup gate, batches and timeouts; schedule via pg_cron (owner enables) |
 
 ## Stage log
 
@@ -148,3 +148,25 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   conflict-to-checkpoint behaviour is unchanged.
 - **Owner:** apply 0015. It backfills sequence numbers, first passes and storage usage in one go;
   at the current size this takes seconds.
+
+### Stage 4: safe retention
+
+- **Migration `0016_retention.sql`:**
+  - lab submission payload expiry: failed after 7 days, passed after 30;
+  - `ops.run_retention(batch, dry_run)`: dry runs count; real runs need a drill within 36 hours,
+    work in batches with timeouts, one at a time, recorded in the ledger;
+  - compaction of lab payloads and old run check details;
+  - old tombstones and analytics rows deleted;
+  - a guarded pg_cron schedule.
+- **Runbook:** `docs/operations/RETENTION.md`.
+- **Tests:**
+  - dry run changes nothing;
+  - refusal without a drill, and the refusal is recorded;
+  - bounded batches (2 + 2 + 1 + 0), safe to repeat;
+  - write-ups, verdicts, hashes, first passes, reveal outcome and workspaces are untouched;
+  - account usage drops;
+  - learners can't call the job.
+- **Owner:**
+  - apply 0016 after 0015;
+  - after a green production drill, run the dry run and share the counts;
+  - then run once and enable the schedule.
