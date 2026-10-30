@@ -1,5 +1,6 @@
-# Typecheck, engine and content validation, build; then deploy to Cloudflare Pages.
-# Only a build that passed every check is deployed: `deploy` needs `verify`.
+# Typecheck, engine and content validation, dependency audit and secret scan, build; then deploy to
+# Cloudflare Pages and check the live site. Branch protection is not available on this plan, so the
+# gate lives here: `deploy` needs `verify` and `secrets`, and `smoke` checks what was deployed.
 # Actions are pinned to commit SHAs; Dependabot proposes updates.
 name: CI
 
@@ -34,6 +35,9 @@ jobs:
       - name: Install (no lifecycle scripts, defence against malicious postinstall)
         run: npm ci --ignore-scripts
 
+      - name: Production dependencies have no high or critical advisories
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -54,6 +58,9 @@ jobs:
           # Public OAuth client ID. When set, Google sign-in returns to this site (src/app/googleSignIn.ts).
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
 
+      - name: Record the release (commit and expected migration) in dist/release.json
+        run: node scripts/release-manifest.mjs
+
       - name: Keep the build for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -61,9 +68,27 @@ jobs:
           path: dist
           retention-days: 1
 
+  secrets:
+    name: Leaked-secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # On pull requests the action lists the PR's commits through the API, which needs read access.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scan the whole history, not only the latest commit
+          persist-credentials: false
+      - name: Scan commits for hardcoded secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     name: Deploy to Cloudflare Pages
-    needs: verify
+    needs: [verify, secrets]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -128,3 +153,25 @@ jobs:
       - name: Deploy (main = production, other branches = preview URL)
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx wrangler pages deploy dist --project-name="$PAGES_PROJECT" --branch="$BRANCH" --commit-dirty=true
+
+  smoke:
+    name: Check the live site
+    needs: deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://archmotive.pages.dev
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: The homepage loads and serves this commit
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          for i in $(seq 1 12); do
+            deployed=$(curl -fsS "$SITE/release.json" | jq -r .commit || echo "unreachable")
+            if [ "$deployed" = "$GITHUB_SHA" ]; then break; fi
+            sleep 10
+          done
+          test "$deployed" = "$GITHUB_SHA" || { echo "::error::$SITE serves $deployed, expected $GITHUB_SHA"; exit 1; }
+          test "$(curl -fsS -o /dev/null -w '%{http_code}' "$SITE/")" = "200"
+          echo "Live: $SITE serves $GITHUB_SHA."
