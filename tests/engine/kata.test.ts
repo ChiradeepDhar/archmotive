@@ -93,7 +93,8 @@ describe("kata runtime failures", () => {
     expect(["failed", "timeout"]).toContain(memory.status);
     const chatty = runJsKata(qjs, { language: "javascript", source: `${JS}\nfor (let i = 0; i < 1000; i++) console.log("line " + i);`, className: "Counter", scenarios: SCENARIOS, limits: { wallMs: 2000, memoryBytes: 32e6, outputChars: 100 } });
     expect(chatty.output.length).toBeLessThanOrEqual(120);
-  });
+    // The memory case alone may use its 5 s wall limit, vitest's default timeout; allow for a busy machine.
+  }, 30_000);
 
   it("gives the learner's code no host APIs", () => {
     const probe = runJsKata(qjs, {
