@@ -10,6 +10,7 @@ import { readDocument } from "@/system-design/model";
 import Academy from "@/system-design/Academy";
 import { webcrypto } from "node:crypto";
 import { fixtureFetch } from "./fixtures";
+import axe from "axe-core";
 
 const app = vi.hoisted(() => ({
   owner: "guest",
@@ -82,6 +83,14 @@ const click = async (element: Element) => {
   });
 };
 describe("academy navigation and learning interactions", () => {
+  it("has no serious or critical accessibility violations on the hub and a lesson", async () => {
+    for (const path of ["/system-design", "/system-design/learn/request-journey"]) {
+      await open(path);
+      const results = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+      const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(serious.map((v) => `${path} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);
+    }
+  });
   it("opens the collapsible lesson outline and exposes interview explanations", async () => {
     await open("/system-design/learn/request-journey");
     await wait(() => !!container.querySelector(".sd-theory-question"));

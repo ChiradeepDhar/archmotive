@@ -8,6 +8,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { AppProvider } from "./app/AppContext";
 import { ContentProvider } from "./app/ContentContext";
 import { AppLayout } from "./ui/Layout";
+import { Loading } from "./ui/Loading";
 import { Landing } from "./pages/Landing";
 import { NotFound, RouteError } from "./pages/NotFound";
 import { AuthCallback } from "./pages/AuthCallback";
@@ -27,9 +28,6 @@ const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default:
 const AdminCustomers = lazy(() => import("./pages/AdminCustomers").then((m) => ({ default: m.AdminCustomers })));
 const Academy = lazy(() => import("./system-design/Academy"));
 
-function Loading() {
-  return <div className="am-content-loading" role="status"><span /><p>Opening your practice ground…</p></div>;
-}
 
 const router = createBrowserRouter([
   { path: "/", element: <Landing />, errorElement: <RouteError /> },

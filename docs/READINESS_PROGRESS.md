@@ -24,6 +24,8 @@ Checks on the live site and production after each merge, newest first (2026).
 
 | Date | Release | Check | Result |
 |---|---|---|---|
+| 31 Oct | `813df39`: stage 5 (#23), migration 0017 | Owner pages, signed in as the admin | The owner was assigned with `set_application_admin` (GitHub-linked account). Analytics shows the 10,000-event cap. Customers lists the account with join date, activity, access, XP and storage. Anonymous calls to `admin_customers` are refused (401). |
+| 31 Oct | Content #16, app variable `ACADEMY_CONTENT_URL` | Academy catalog on a fresh address | The stage 5 deploy was first blocked by `check-academy-source.mjs`: Cloudflare's edge still served pre-stage-1 bodies (`s-maxage=604800`) at exact URLs on `archmotive-academy-content.pages.dev`. The catalog moved to `archmotive-academy.pages.dev` (`noindex`; all 27 body paths 404, through the cache and from the origin) and the deploy passed. The owner then deleted the old project: its hostname and the deployments `f1abbf61` and `7f1bbc07` no longer resolve. |
 | 31 Oct | `cc75106`: stage 4 (#22), migration 0016 | Retention on production | Owner's dry run (`ops.run_retention(300, true)`) completed with every count 0: nothing is old enough yet. pg_cron is on and `archmotive-retention` is scheduled at 03:23 UTC daily (active). The first nightly run is still to come. |
 | 31 Oct | `cc75106` | Visitor analytics with the caps in `ops.limits` | `visits` returns 204 after 0016, so the collector reads the new limits. Signed out, Practice loads its catalog, with no console errors. |
 | 31 Oct | `2de234e`: usage watch (#29) | First production run (manual) | Completed at level OK; no alert issue opened. Runs nightly at 03:17 UTC. |
@@ -50,7 +52,7 @@ Checks on the live site and production after each merge, newest first (2026).
 
 | ID | Finding (short) | Stage | Status | Evidence |
 |---|---|---|---|---|
-| F01 | Academy bodies publicly downloadable | 1 | Deployed ✓ (except 2 deleted deployments, see Deployed checks) | Bodies only in private tables (0013); public build is catalog + previews (content `academy-tests`); CI refuses deploy if a body is public |
+| F01 | Academy bodies publicly downloadable | 1 | Deployed ✓ | Bodies only in private tables (0013); public build is catalog + previews (content `academy-tests`); CI refuses deploy if a body is public |
 | F02 | Protected bodies cached without re-checking access | 1 | Merged | Per-account cache, 7-day expiry then re-fetch through the RPC, cleared on sign-out; `tests/academy/content.test.ts` |
 | F03 | Content caches not scoped to the account | 1 (Academy), 3 | Merged (Academy) | Academy bodies keyed per account and deleted with the account's local data; exercise cache (public content) unchanged |
 | F04 | Homepage reads the catalog from the database | 2 | Deployed ✓ | `tests/app/anonymous-isolation.test.ts`: the homepage with accounts on makes no Supabase request (fails on the previous code with exactly the live baseline's calls); the catalog loads on first use |
@@ -72,7 +74,7 @@ Checks on the live site and production after each merge, newest first (2026).
 | F20 | `lab_submissions` grows without limit | 4 | Local ✓ | Payload expiry by verdict, compacted (not deleted) by `ops.run_retention`; `tests/db/retention.test.ts` |
 | F21 | Client-supplied ordering times | 3 | Deployed ✓ | `server_seq` / `server_received_at` set by trigger on every write (client values ignored); pruning orders by server sequence |
 | F22 | Pruning could erase solve evidence | 3 | Merged | `user_problem_state` keeps the first pass; `reveal_solution` reads it; test prunes the passing run and the reveal is still free |
-| F23 | No customer read model | 5 | Local ✓ | Profiles backfilled without changing ids; `admin_customers` / `admin_customer` with keyset pages and an audit log; owner page `/admin/customers` |
+| F23 | No customer read model | 5 | Deployed ✓ | Profiles backfilled without changing ids; `admin_customers` / `admin_customer` with keyset pages and an audit log; owner page `/admin/customers` |
 | F24 | Retention only runs on writes | 4 | Deployed ✓ (scheduled) | One scheduled job with a run ledger, backup gate, batches and timeouts; schedule via pg_cron (owner enables) |
 
 ## Stage log
@@ -203,3 +205,24 @@ Checks on the live site and production after each merge, newest first (2026).
   - `touch_profile` called at sign-in.
 - **Test harness:** `auth.users` gains `created_at` and `last_sign_in_at`, as Supabase has.
 - **Owner:** apply 0017. The Customers link appears for the admin account.
+
+### Stage 6: consistent redesign
+
+- **Audit:** the app, Academy and workspaces already share one palette (`--am-*`) and top bar.
+  The drift was in structure:
+  - 12 different corner radii;
+  - a fixed failure red in the Academy that ignored dark mode;
+  - a hard-coded shadow;
+  - unstyled "Loading…" or "Opening…" lines on four screens;
+  - no shared keyboard focus style.
+- **Tokens:** radius, elevation, focus and motion tokens are added in `src/styles.css`
+  (`docs/DESIGN_SYSTEM.md`). 76 stylesheet radii and Tailwind's radius scale now map to one
+  four-step scale.
+- **Fixes:**
+  - the failure red and the shadow are on tokens;
+  - one `Loading` component replaces the plain loading lines;
+  - a global `:focus-visible` outline covers anything without its own focus style.
+- **Accessibility:** axe-core checks the homepage, Practice, Settings, Premium, Privacy, the
+  Academy hub and a lesson. It found and fixed one real issue: a homepage label that screen
+  readers ignored.
+- **Preserved:** routes, behaviour, learner data, and the homepage animation.

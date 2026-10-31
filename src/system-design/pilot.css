@@ -37,7 +37,7 @@
   font-size: 12px;
   padding: 9px 12px;
   border: 1px solid var(--am-line);
-  border-radius: 8px;
+  border-radius: var(--am-radius-md);
   background: var(--am-panel);
 }
 .sd-collection-strip button,
@@ -46,7 +46,7 @@
 .sd-replay-timeline button,
 .sd-bookmark-icon {
   border: 1px solid var(--am-line);
-  border-radius: 9px;
+  border-radius: var(--am-radius-md);
   padding: 9px 13px;
   background: var(--am-panel);
   color: var(--am-muted);
@@ -65,7 +65,7 @@
   gap: 16px;
   padding: 22px;
   border: 1px solid var(--am-line);
-  border-radius: 16px;
+  border-radius: var(--am-radius-lg);
   background: var(--am-panel);
 }
 .sd-library-filters .sd-search {
@@ -93,7 +93,7 @@
   min-width: 0;
   padding: 11px 12px;
   border: 1px solid var(--am-line);
-  border-radius: 8px;
+  border-radius: var(--am-radius-md);
   background: var(--am-bg);
   color: var(--am-ink);
   font-size: 14px;
@@ -120,7 +120,7 @@
 .sd-problem-card {
   padding: 22px;
   border: 1px solid var(--am-line);
-  border-radius: 16px;
+  border-radius: var(--am-radius-lg);
   background: var(--am-panel);
   display: flex;
   flex-direction: column;
@@ -207,7 +207,7 @@
   flex-direction: column;
   gap: 12px;
   border: 1px solid var(--am-line);
-  border-radius: 13px;
+  border-radius: var(--am-radius-lg);
   padding: 22px;
   text-decoration: none;
   color: var(--am-muted);
@@ -220,7 +220,7 @@
 .sd-reference-banner {
   padding: 28px;
   border: 1px solid var(--am-line);
-  border-radius: 16px;
+  border-radius: var(--am-radius-lg);
   background: linear-gradient(130deg, var(--am-accent-soft), var(--am-panel));
   margin: 24px 0;
 }
@@ -281,7 +281,7 @@
   margin: 14px 0;
   padding: 20px 24px;
   border: 1px solid var(--am-line);
-  border-radius: 12px;
+  border-radius: var(--am-radius-lg);
   background: var(--am-panel);
 }
 .sd-deep-dive[open] > summary {
@@ -301,7 +301,7 @@
 .sd-decision-grid section {
   padding: 20px;
   border: 1px solid var(--am-line);
-  border-radius: 12px;
+  border-radius: var(--am-radius-lg);
 }
 .sd-capacity-inputs,
 .sd-capacity-output {
@@ -313,7 +313,7 @@
 .sd-capacity-output > div {
   padding: 18px;
   background: var(--am-accent-soft);
-  border-radius: 10px;
+  border-radius: var(--am-radius-md);
 }
 .sd-capacity-output dt {
   font-size: 12px;
@@ -366,7 +366,7 @@
 .sd-reasoning {
   padding: 22px;
   border: 1px solid var(--am-line);
-  border-radius: 14px;
+  border-radius: var(--am-radius-lg);
   background: var(--am-panel);
 }
 .sd-transcript h3 {
@@ -418,7 +418,7 @@
   margin: 28px 0;
   padding: 28px;
   border: 1px solid var(--am-line);
-  border-radius: 16px;
+  border-radius: var(--am-radius-lg);
   background: var(--am-panel);
   max-width: 1000px;
 }
@@ -436,7 +436,7 @@
   margin: 24px 0;
   padding: 20px;
   border: 1px solid var(--am-line);
-  border-radius: 10px;
+  border-radius: var(--am-radius-md);
 }
 .sd-guided-experience fieldset label {
   display: flex;

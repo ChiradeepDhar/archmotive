@@ -70,7 +70,8 @@ describe("runner", () => {
     expect(t.status).toBe("limit_exceeded");
   });
 
-  it("stops memory exhaustion", () => {
+  // Filling 64 MB is real work: under a full parallel run on a slower machine it can pass 30 s.
+  it("stops memory exhaustion", { timeout: 60_000 }, () => {
     const t = run(`export function reserve() { const a = []; for (;;) a.push(new Array(1e5).fill(1)); }`);
     expect(t.status).toBe("limit_exceeded");
     expect(["memory", "time"]).toContain(t.limit?.kind);

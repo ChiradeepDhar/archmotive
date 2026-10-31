@@ -105,7 +105,7 @@ export function Landing() {
         <div className="am-proof-strip am-wrap"><div><strong>06</strong><span>connected chapters</span></div><div><strong>{DAILY_DRILL_COUNT}</strong><span>daily drills to unlock</span></div><div><strong>01</strong><span>service that grows with you</span></div><div><strong>Your browser.</strong><span>your engineering practice ground</span></div></div>
       </div>
 
-      <div className="am-concept-ribbon" aria-label={`Practice ${PRACTICE_CONCEPTS.join(", ")}`}><div className="am-concept-track" aria-hidden="true">{[0, 1].map((copy) => <div key={copy}>{PRACTICE_CONCEPTS.map((concept) => <span key={concept}><i />{concept}</span>)}</div>)}</div></div>
+      <div className="am-concept-ribbon"><span className="sr-only">{`Practice ${PRACTICE_CONCEPTS.join(", ")}`}</span><div className="am-concept-track" aria-hidden="true">{[0, 1].map((copy) => <div key={copy}>{PRACTICE_CONCEPTS.map((concept) => <span key={concept}><i />{concept}</span>)}</div>)}</div></div>
 
       <section id="incidents" className="am-incidents am-wrap" aria-labelledby="am-incidents-title">
         <div className="am-section-heading" data-am-reveal><div><span className="am-eyebrow">ONE SERVICE. SIX TURNING POINTS.</span><h2 id="am-incidents-title">Small service.<br /><em>Growing consequences.</em></h2></div><p>You inherit the booking service at Tidewater Tours. Every chapter builds on your last decision. The code stays yours. The situations keep changing.</p></div>

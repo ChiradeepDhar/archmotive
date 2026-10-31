@@ -9,6 +9,7 @@ import { MILESTONES, XP_RULES, currentChapter, dailyRecommendation, dateKey, isC
 import { db, type RunRec } from "@/app/store";
 import { Badge, Button, Panel, StatusIcon, cx } from "@/ui/kit";
 import { PageHeader, StatCard } from "@/ui/PageHeader";
+import { Loading } from "@/ui/Loading";
 
 export function Dashboard() {
   return (
@@ -46,7 +47,7 @@ function DashboardInner() {
   const evidencedConcepts = observed.filter((o) => o.passedIn.length > 0).length;
   const milestoneCount = Object.keys(MILESTONES).filter((id) => progress.milestones[id]).length;
 
-  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
+  if (!ready) return <Loading />;
 
   return (
     <div className="am-app-page am-dashboard-page">

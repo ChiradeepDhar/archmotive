@@ -5,6 +5,12 @@
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Tailwind's corner sizes follow the shared scale, so utility-styled and stylesheet-styled
+     surfaces round alike. */
+  --radius-md: var(--am-radius-sm);
+  --radius-lg: var(--am-radius-md);
+  --radius-xl: var(--am-radius-lg);
+  --radius-2xl: var(--am-radius-xl);
   --color-bg: var(--am-bg);
   --color-panel: var(--am-panel);
   --color-panel-2: var(--am-panel-2);
@@ -44,6 +50,17 @@
   --am-info-soft: #e6ecff;
   --am-apricot: #edb390;
   --am-ice: #9dcfe4;
+  /* Structure, shared by the app, the Academy and the workspaces. */
+  --am-radius-sm: 6px;
+  --am-radius-md: 10px;
+  --am-radius-lg: 14px;
+  --am-radius-xl: 20px;
+  --am-shadow-1: 0 1px 2px rgb(41 33 61 / 0.06), 0 1px 1px rgb(41 33 61 / 0.04);
+  --am-shadow-2: 0 18px 48px rgb(41 33 61 / 0.14);
+  --am-focus: var(--am-accent);
+  --am-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --am-duration-fast: 140ms;
+  --am-duration-slow: 260ms;
   color-scheme: light;
 }
 
@@ -67,7 +84,15 @@
   --am-info-soft: #292c4d;
   --am-apricot: #f1ad92;
   --am-ice: #91cfed;
+  --am-shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --am-shadow-2: 0 20px 60px rgb(0 0 0 / 0.35);
   color-scheme: dark;
+}
+
+/* One visible keyboard focus everywhere; components with their own focus style keep it. */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--am-focus);
+  outline-offset: 2px;
 }
 
 html,

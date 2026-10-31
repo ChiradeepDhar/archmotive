@@ -37,6 +37,7 @@ import { Protection } from "@/workspace/Protection";
 import { SolutionConfirm, SolutionPanel } from "@/workspace/Solution";
 import { SolutionError, forfeited, revealSolution, withReveals, type RevealedSolution } from "@/app/solutions";
 import { supabase } from "@/app/supabase";
+import { Loading } from "@/ui/Loading";
 
 const FILE_RE = /^src\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\.(js|ts)$/i;
 /** The editor/results divider: the share of the height given to the editor. */
@@ -77,10 +78,10 @@ function WorkspaceLoader() {
   }, [key, source, ready, unlocked, attempt]);
 
   if (!e) return <NotFound />;
-  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
+  if (!ready) return <Loading />;
   if (!unlocked) return <Locked entry={e} />;
   if (loaded?.key === key && loaded.error) return <ExerciseProblem entry={e} error={loaded.error} retry={() => setAttempt((a) => a + 1)} />;
-  if (loaded?.key !== key || !loaded.mission) return <div role="status" className="p-8 text-sm text-muted">Opening {e.title}…</div>;
+  if (loaded?.key !== key || !loaded.mission) return <Loading label={`Opening ${e.title}…`} />;
   return <WorkspaceInner key={key} mission={loaded.mission} />;
 }
 
