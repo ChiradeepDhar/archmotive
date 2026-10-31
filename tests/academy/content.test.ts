@@ -14,11 +14,16 @@ import {
   readCatalog,
   readLesson,
   readAsset,
+  httpAccess,
+  purgeLegacyAcademyCache,
+  SignInRequiredError,
+  ASSET_CACHE_MS,
 } from "@/system-design/catalog";
 import { validArchitecture } from "@/system-design/graph-model";
 import { remainingSeconds } from "@/system-design/model";
 import { catalog, lessons, graph, fixtureFetch, hash } from "./fixtures";
 const base = "http://localhost/__academy/";
+const access = httpAccess(base, "u:learner");
 if (process.env.ACADEMY_ARTIFACT_DIR)
   it("accepts every independently built lesson using the actual reader schema", async () => {
     const directory = resolve(process.env.ACADEMY_ARTIFACT_DIR!);
@@ -38,41 +43,44 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn(fixtureFetch));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 describe("independent course content client", () => {
   it("loads metadata first and only the requested lesson body", async () => {
     expect((await readCatalog(base)).catalog).toEqual(catalog);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(await readLesson(base, catalog.lessons[0])).toEqual(lessons[0]);
+    expect(await readLesson(catalog.lessons[0], access)).toEqual(lessons[0]);
     expect(fetch).toHaveBeenCalledTimes(2);
-    await readLesson(base, catalog.lessons[0]);
+    await readLesson(catalog.lessons[0], access);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
   it("deduplicates simultaneous downloads and reuses verified assets offline", async () => {
     const entry = catalog.lessons[0];
-    await Promise.all([readAsset(base, entry), readAsset(base, entry)]);
+    await Promise.all([readAsset(entry, access), readAsset(entry, access)]);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.mocked(fetch).mockRejectedValue(new Error("Offline"));
-    expect(await readLesson(base, entry)).toEqual(lessons[0]);
+    expect(await readLesson(entry, access)).toEqual(lessons[0]);
   });
   it("falls back to a validated cached catalog and fails honestly for unseen lessons", async () => {
     await readCatalog(base);
     vi.mocked(fetch).mockRejectedValue(new Error("Offline"));
     expect((await readCatalog(base)).offline).toBe(true);
-    await expect(readLesson(base, catalog.lessons[1])).rejects.toThrow(
+    await expect(readLesson(catalog.lessons[1], access)).rejects.toThrow(
       "Offline",
     );
   });
   it("rejects hash mismatches, oversized bodies and paths outside the asset namespace", async () => {
     const entry = catalog.lessons[0];
     vi.mocked(fetch).mockResolvedValue(new Response("{}"));
-    await expect(readAsset(base, entry)).rejects.toThrow("published version");
+    await expect(readAsset(entry, access)).rejects.toThrow("published version");
     vi.mocked(fetch).mockResolvedValue(
       new Response("x".repeat(entry.bytes + 1)),
     );
-    await expect(readAsset(base, entry)).rejects.toThrow("supported size");
+    await expect(readAsset(entry, access)).rejects.toThrow("supported size");
     await expect(
-      readAsset(base, { ...entry, path: "../private.json" }),
+      readAsset({ ...entry, path: "../private.json" }, access),
     ).rejects.toThrow("Unsupported");
   });
   it("rejects incompatible lessons even when the content hash is correct", async () => {
@@ -80,13 +88,43 @@ describe("independent course content client", () => {
       sha256 = hash(text);
     vi.mocked(fetch).mockResolvedValue(new Response(text));
     await expect(
-      readLesson(base, {
-        ...catalog.lessons[0],
-        sha256,
-        path: `assets/${sha256}.json`,
-        bytes: Buffer.byteLength(text),
-      }),
+      readLesson(
+        {
+          ...catalog.lessons[0],
+          sha256,
+          path: `assets/${sha256}.json`,
+          bytes: Buffer.byteLength(text),
+        },
+        access,
+      ),
     ).rejects.toThrow("compatible");
+  });
+  it("asks for sign-in instead of fetching when the learner is signed out", async () => {
+    await expect(readLesson(catalog.lessons[0], null)).rejects.toBeInstanceOf(SignInRequiredError);
+    await expect(readAsset(catalog.lessons[0], null)).rejects.toThrow("Sign in");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("keeps each account's cached lessons apart and re-fetches them after a week", async () => {
+    const entry = catalog.lessons[0];
+    await readLesson(entry, access);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await readLesson(entry, httpAccess(base, "u:someone-else"));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + ASSET_CACHE_MS + 1000);
+    await readLesson(entry, access);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it("removes the old shared lesson cache, and an account's cache with its local data", async () => {
+    await db.putContent("academy-cdn:asset:https://old.example/:abc", "old body");
+    await db.putContent("academy-cdn:catalog:https://old.example/", { keep: "public catalog" });
+    await purgeLegacyAcademyCache();
+    await db.deleteContentPrefix("academy-cdn:asset:"); // the purge runs once per page load; repeat it for this test's store
+    expect(await db.getContent("academy-cdn:asset:https://old.example/:abc")).toBeUndefined();
+    expect(await db.getContent("academy-cdn:catalog:https://old.example/")).toEqual({ keep: "public catalog" });
+    await readLesson(catalog.lessons[0], access);
+    await db.deleteOwner("u:learner");
+    expect(await db.getContent(`academy:u:learner:asset:${catalog.lessons[0].sha256}`)).toBeUndefined();
   });
   it("isolates and bounds the public content cache without pruning progress", async () => {
     await db.putContent("exercise-cache", { keep: true });

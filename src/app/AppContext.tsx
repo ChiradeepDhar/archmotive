@@ -363,6 +363,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLastAccount(null);
         await sb.auth.signOut();
         if (removeLocal) await db.deleteOwner(signedOutOwner);
+        // Course content is for signed-in learners: never leave it cached after sign-out.
+        else await db.deleteContentPrefix(`academy:${signedOutOwner}:`);
         return { ok: true };
       },
       deleteAccount: async () => {

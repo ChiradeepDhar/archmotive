@@ -34,25 +34,40 @@ function productionHeaders(contentUrl?: string): Record<string, string> {
   return headers;
 }
 
+// Development and `vite preview` only, never the deployed site: serves the content repository's
+// last academy build. The catalog comes from its public output; lesson, template and example bodies
+// from its private bundle, which in production are read through the database after sign-in.
 function academyContent(): Plugin {
   const root =
     process.env.ACADEMY_CONTENT_DIR ??
     fileURLToPath(
       new URL("../aftermerge-content/dist/academy/", import.meta.url),
     );
+  const bundleFile = resolve(root, "..", "academy-private", "bundle.json");
   const serve: Connect.NextHandleFunction = (req, res, next) => {
     if (!req.url?.startsWith("/__academy/")) return next();
     const path = req.url.slice("/__academy/".length).split("?", 1)[0];
-    if (!/^(catalog\.json|assets\/[a-f0-9]{64}\.(json|txt))$/.test(path)) {
+    const asset = /^assets\/([a-f0-9]{64})\.(json|txt)$/.exec(path);
+    if (path !== "catalog.json" && !asset) {
       res.statusCode = 404;
       res.end();
       return;
     }
-    const file = resolve(root, path);
+    const file = path === "catalog.json" ? resolve(root, path) : bundleFile;
     if (!existsSync(file)) {
       res.statusCode = 404;
-      res.end("Build the academy content repository first.");
+      res.end("Build the academy content repository first (npm run build:academy).");
       return;
+    }
+    let body: string | undefined;
+    if (asset) {
+      const bundle = JSON.parse(readFileSync(file, "utf8")) as { assets: { sha256: string; body: string }[] };
+      body = bundle.assets.find((a) => a.sha256 === asset[1])?.body;
+      if (body === undefined) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
     }
     res.setHeader(
       "Content-Type",
@@ -60,13 +75,8 @@ function academyContent(): Plugin {
         ? "application/json; charset=utf-8"
         : "text/plain; charset=utf-8",
     );
-    res.setHeader(
-      "Cache-Control",
-      path === "catalog.json"
-        ? "no-cache"
-        : "public, max-age=31536000, immutable",
-    );
-    res.end(readFileSync(file));
+    res.setHeader("Cache-Control", "no-cache");
+    res.end(body ?? readFileSync(file));
   };
   return {
     name: "academy-local-content",

@@ -567,13 +567,65 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
     </div>
   );
 }
+/** What a visitor who is not signed in sees: the catalog's public preview, then a sign-in prompt. */
+function LessonPreview({ entry }: { entry: LessonSummary }) {
+  const { openSignIn } = useApp();
+  return (
+    <div className="sd-lesson-page">
+      <div className="sd-breadcrumb">
+        <Link to="/system-design">Academy</Link>
+        <span>/</span>
+        <span>{entry.title}</span>
+      </div>
+      <header className="sd-lesson-header">
+        <div>
+          <span className="sd-section-label">
+            {entry.track} · {entry.level.toUpperCase()} · {entry.minutes} MIN
+          </span>
+          <h1>{entry.title}</h1>
+          <p>{entry.summary}</p>
+        </div>
+      </header>
+      <article className="sd-lesson-body sd-lesson-preview">
+        <section className="sd-outcomes">
+          <span className="sd-section-label">WHAT YOU WILL BE ABLE TO DO</span>
+          <ul>
+            {entry.outcomes.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </section>
+        {entry.preview && (
+          <section aria-label="Preview">
+            <h2>{entry.preview.title}</h2>
+            {entry.preview.paragraphs.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
+          </section>
+        )}
+        <aside className="sd-callout" role="note">
+          <strong>Keep reading with a free account.</strong>
+          <p>
+            The full lesson
+            {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
+            {entry.java ? ", the Java reference code" : ""} and your notes and progress are
+            available once you sign in.
+          </p>
+          <button className="sd-button" onClick={() => openSignIn("lesson")}>
+            Sign in to read the full lesson
+          </button>
+        </aside>
+      </article>
+    </div>
+  );
+}
 export default function LessonPage() {
   const { slug } = useParams();
   const { pathname } = useLocation();
   const { ready } = useAcademy();
   const { catalog } = useAcademyContent();
   const entry = catalog!.lessons.find((l) => l.slug === slug);
-  const { lesson, error, retry } = useLesson(entry);
+  const { lesson, error, locked, retry } = useLesson(entry);
   if (!entry || lessonPath(entry) !== pathname.replace(/\/$/, ""))
     return (
       <div className="sd-empty">
@@ -581,6 +633,7 @@ export default function LessonPage() {
         <Link to="/system-design">Explore the published curriculum →</Link>
       </div>
     );
+  if (locked) return <LessonPreview entry={entry} />;
   if (error)
     return (
       <div className="sd-empty" role="alert">

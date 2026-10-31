@@ -288,7 +288,7 @@ export const db = {
     return d.workspaces.length > 0 || d.runs.length > 0 || Object.keys(d.progress.chapters).length > 0;
   },
 
-  /** Removes every local record of one owner, including queued changes. Never touches the cloud. */
+  /** Removes every local record of one owner, including queued changes and the course content cached for them. Never touches the cloud. */
   deleteOwner: async (owner: string) => {
     const backend = await b();
     for (const store of STORES) {
@@ -296,6 +296,7 @@ export const db = {
         if (rec.owner === owner) await backend.delete(store, keyOf(store, rec));
       }
     }
+    await db.deleteContentPrefix(`academy:${owner}:`);
     workspaceListeners.forEach((fn) => fn(owner));
   },
 
@@ -315,6 +316,11 @@ export const db = {
   /** Public content cache. Exercise revisions and kits are immutable, so entries never go stale. */
   getContent: async <T>(key: string) => (await (await b()).get<{ key: string; value: T; at: number }>("content", key))?.value,
   putContent: async (key: string, value: unknown) => (await b()).put("content", { key, value, at: Date.now() }),
+  /** Removes every cached content entry whose key starts with `prefix` (e.g. one account's course bodies). */
+  deleteContentPrefix: async (prefix: string) => {
+    const backend = await b();
+    for (const row of await backend.all<{ key: string }>("content")) if (row.key.startsWith(prefix)) await backend.delete("content", row.key);
+  },
   /** Bound one public-cache namespace without touching learner records or other catalogs. */
   pruneContent: async (prefix: string, keep: number) => {
     const backend = await b();

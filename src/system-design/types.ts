@@ -124,7 +124,13 @@ export type LessonSummary = Pick<
   bytes: number;
   questionCount: number;
   wordCount: number;
+  /** The opening of the first section, readable without signing in. */
+  preview?: LessonPreview;
 };
+export interface LessonPreview {
+  title: string;
+  paragraphs: string[];
+}
 export interface AcademyCatalog {
   schemaVersion: 1;
   revision: string;

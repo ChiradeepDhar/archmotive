@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useApp } from "@/app/AppContext";
 import { useAcademy } from "../state";
 import { remainingSeconds } from "../model";
 import { validArchitecture } from "../graph-model";
 import type { Architecture } from "../types";
 import { useAcademyContent, useLesson } from "../ContentProvider";
-import { lessonPath } from "../catalog";
+import { SignInRequiredError, lessonPath } from "../catalog";
 import { ExpertReplay, GuidedDecisions } from "../components/ProblemExperience";
 const ArchitectureCanvas = lazy(
   () => import("../components/ArchitectureCanvas"),
@@ -140,9 +141,11 @@ function Playground({ get, save }: State) {
       if (value.id !== entry.id || !validArchitecture(value.graph))
         throw new Error("Invalid template.");
       reset(value.graph);
-    } catch {
+    } catch (e) {
       setMessage(
-        "The template could not be loaded. Your canvas has been kept.",
+        e instanceof SignInRequiredError
+          ? "Sign in to load templates. Your canvas has been kept."
+          : "The template could not be loaded. Your canvas has been kept.",
       );
     }
   };
@@ -322,8 +325,10 @@ function Interview({
   const {
     lesson,
     error: lessonError,
+    locked: lessonLocked,
     retry: retryLesson,
   } = useLesson(reference);
+  const { openSignIn } = useApp();
   const [params] = useSearchParams();
   const [draft, setDraft] = useState<Draft | null>(() =>
     get(id, "draft", null),
@@ -479,7 +484,12 @@ function Interview({
       </section>
       {!active &&
         mode !== "timed" &&
-        (lessonError ? (
+        (lessonLocked ? (
+          <p role="note">
+            Guided and expert practice follow the full reference lesson.{" "}
+            <button onClick={() => openSignIn("lesson")}>Sign in to continue</button>
+          </p>
+        ) : lessonError ? (
           <p role="alert">
             {lessonError} <button onClick={retryLesson}>Retry lesson</button>
           </p>

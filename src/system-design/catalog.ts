@@ -82,6 +82,10 @@ export function validCatalog(value: unknown): value is AcademyCatalog {
       (l) =>
         validMetadata(l) &&
         validAsset(l, "json") &&
+        (l.preview === undefined ||
+          (record(l.preview) &&
+            string(l.preview.title, 300) &&
+            strings(l.preview.paragraphs, 4, 2000))) &&
         Number.isInteger(l.questionCount) &&
         Number(l.questionCount) >= 0 &&
         Number.isInteger(l.wordCount) &&
@@ -361,9 +365,43 @@ async function digest(text: string) {
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
 }
-async function cachePut(key: string, value: unknown) {
+async function cachePut(key: string, value: unknown, prefix = "academy-cdn:") {
   await db.putContent(key, value).catch(() => {});
-  await db.pruneContent("academy-cdn:", 80).catch(() => {});
+  await db.pruneContent(prefix, 80).catch(() => {});
+}
+
+/** Full lessons, examples and templates need an account; previews do not. */
+export class SignInRequiredError extends Error {
+  constructor() {
+    super("Sign in to read the full lesson.");
+    this.name = "SignInRequiredError";
+  }
+}
+
+/**
+ * How one account reads protected course content. In production this calls the database's
+ * academy_asset() as the signed-in learner; a local build without accounts reads the dev server.
+ * Cached bodies are kept per account, so one account never reads another's cache.
+ */
+export interface AssetAccess {
+  owner: string;
+  fetch: (asset: Pick<CodeAsset, "path" | "sha256" | "bytes">) => Promise<string>;
+}
+
+/** Local development only: bodies from the dev server, which serves the content repository's private build. */
+export function httpAccess(base: string, owner: string): AssetAccess {
+  return { owner, fetch: (asset) => fetchText(new URL(asset.path, base).href, asset.bytes) };
+}
+
+/** Cached bodies are re-fetched (and so re-authorised) after this long. */
+export const ASSET_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
+const assetPrefix = (owner: string) => `academy:${owner}:asset:`;
+
+let legacyPurged: Promise<void> | null = null;
+/** Bodies cached before lessons became private were shared by every account on the device. */
+export function purgeLegacyAcademyCache(): Promise<void> {
+  legacyPurged ??= db.deleteContentPrefix("academy-cdn:asset:").catch(() => {});
+  return legacyPurged;
 }
 export async function readCatalog(
   base: string,
@@ -390,24 +428,35 @@ export async function readCatalog(
 }
 const inFlight = new Map<string, Promise<string>>();
 export async function readAsset(
-  base: string,
   asset: Pick<CodeAsset, "path" | "sha256" | "bytes">,
+  access: AssetAccess | null,
 ): Promise<string> {
   if (!validAsset(asset, asset.path.endsWith(".json") ? "json" : "txt"))
     throw new Error("Unsupported course asset.");
-  const key = `academy-cdn:asset:${base}:${asset.sha256}`;
+  if (!access) throw new SignInRequiredError();
+  await purgeLegacyAcademyCache();
+  const key = `${assetPrefix(access.owner)}${asset.sha256}`;
   const existing = inFlight.get(key);
   if (existing) return existing;
   const load = (async () => {
-    const cached = await db.getContent<string>(key).catch(() => undefined);
-    if (typeof cached === "string" && (await digest(cached)) === asset.sha256)
-      return cached;
-    const text = await fetchText(new URL(asset.path, base).href, asset.bytes);
+    const cached = await db
+      .getContent<{ body: string; at: number }>(key)
+      .catch(() => undefined);
+    if (
+      cached &&
+      typeof cached.body === "string" &&
+      Date.now() - cached.at < ASSET_CACHE_MS &&
+      (await digest(cached.body)) === asset.sha256
+    )
+      return cached.body;
+    const text = await access.fetch(asset);
+    if (new TextEncoder().encode(text).length > asset.bytes)
+      throw new Error("Course content exceeds the supported size.");
     if ((await digest(text)) !== asset.sha256)
       throw new Error(
         "The downloaded lesson did not match its published version. Please retry.",
       );
-    await cachePut(key, text);
+    await cachePut(key, { body: text, at: Date.now() }, assetPrefix(access.owner));
     return text;
   })();
   inFlight.set(key, load);
@@ -418,10 +467,10 @@ export async function readAsset(
   }
 }
 export async function readLesson(
-  base: string,
   entry: LessonSummary,
+  access: AssetAccess | null,
 ): Promise<Lesson> {
-  const value: unknown = JSON.parse(await readAsset(base, entry));
+  const value: unknown = JSON.parse(await readAsset(entry, access));
   if (
     !validLesson(value) ||
     value.slug !== entry.slug ||
