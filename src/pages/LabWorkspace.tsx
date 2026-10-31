@@ -33,6 +33,7 @@ import { useDarkTheme } from "@/ui/useDarkTheme";
 import CodeEditor, { disposeLabModels, onOpenDefinition, syncLabModels } from "@/workspace/CodeEditor";
 import { Protection } from "@/workspace/Protection";
 import { SolutionConfirm, SolutionPanel } from "@/workspace/Solution";
+import { Loading } from "@/ui/Loading";
 import { NotFound } from "./NotFound";
 
 const SPLIT_DEFAULT = 0.55;
@@ -95,9 +96,9 @@ function LabLoader() {
   }, [key, source, ready, attempt]);
 
   if (!e || e.kind !== "lab") return <NotFound />;
-  if (!ready) return <div className="p-8 text-sm text-muted">Loading…</div>;
+  if (!ready) return <Loading />;
   if (loaded?.key === key && loaded.error) return <LabProblem entry={e} error={loaded.error} retry={() => setAttempt((a) => a + 1)} />;
-  if (loaded?.key !== key || !loaded.lab) return <div role="status" className="p-8 text-sm text-muted">Opening {e.title}…</div>;
+  if (loaded?.key !== key || !loaded.lab) return <Loading label={`Opening ${e.title}…`} />;
   return <LabInner key={key} lab={loaded.lab} />;
 }
 
@@ -404,7 +405,7 @@ function LabInner({ lab }: { lab: Lab }) {
     setDeleting(null);
   };
 
-  if (overlay === null) return <div role="status" className="p-8 text-sm text-muted">Opening {lab.title}…</div>;
+  if (overlay === null) return <Loading label={`Opening ${lab.title}…`} />;
   const bottomTabs: { id: BottomTab; label: string }[] = [
     { id: "terminal", label: "Terminal" },
     { id: "requests", label: "Requests" },

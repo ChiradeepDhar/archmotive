@@ -185,3 +185,24 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   - `touch_profile` called at sign-in.
 - **Test harness:** `auth.users` gains `created_at` and `last_sign_in_at`, as Supabase has.
 - **Owner:** apply 0017. The Customers link appears for the admin account.
+
+### Stage 6: consistent redesign
+
+- **Audit:** the app, Academy and workspaces already share one palette (`--am-*`) and top bar.
+  The drift was in structure:
+  - 12 different corner radii;
+  - a fixed failure red in the Academy that ignored dark mode;
+  - a hard-coded shadow;
+  - unstyled "Loading…" or "Opening…" lines on four screens;
+  - no shared keyboard focus style.
+- **Tokens:** radius, elevation, focus and motion tokens are added in `src/styles.css`
+  (`docs/DESIGN_SYSTEM.md`). 76 stylesheet radii and Tailwind's radius scale now map to one
+  four-step scale.
+- **Fixes:**
+  - the failure red and the shadow are on tokens;
+  - one `Loading` component replaces the plain loading lines;
+  - a global `:focus-visible` outline covers anything without its own focus style.
+- **Accessibility:** axe-core checks the homepage, Practice, Settings, Premium, Privacy, the
+  Academy hub and a lesson. It found and fixed one real issue: a homepage label that screen
+  readers ignored.
+- **Preserved:** routes, behaviour, learner data, and the homepage animation.

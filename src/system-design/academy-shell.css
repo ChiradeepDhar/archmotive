@@ -48,7 +48,7 @@
   align-items: center;
   gap: 11px;
   padding: 13px 12px;
-  border-radius: 9px;
+  border-radius: var(--am-radius-md);
   border: 1px solid transparent;
   font-size: 12px;
   color: var(--am-muted);
@@ -132,7 +132,7 @@
   gap: 6px 20px;
   max-height: 440px;
   border: 1px solid var(--am-line);
-  border-radius: 12px;
+  border-radius: var(--am-radius-lg);
   padding: 24px;
   background: var(--am-panel);
 }
@@ -159,7 +159,7 @@
 .sd-with-rail .sd-mobile-tools button {
   padding: 10px 15px;
   border: 1px solid var(--am-line);
-  border-radius: 8px;
+  border-radius: var(--am-radius-md);
   font-size: 11px;
   color: var(--am-accent);
 }
@@ -183,7 +183,7 @@
   padding: 14px 18px;
   border: 1px solid var(--am-line);
   background: var(--am-panel);
-  border-radius: 10px;
+  border-radius: var(--am-radius-md);
   font-size: 12px;
 }
 .sd-content-notice button {
@@ -226,14 +226,14 @@
   width: 100%;
   margin-top: 6px;
   border: 1px solid var(--am-line);
-  border-radius: 7px;
+  border-radius: var(--am-radius-sm);
   padding: 8px;
   background: var(--am-panel);
   color: var(--am-ink);
 }
 .sd-theory-question {
   border: 1px solid var(--am-line);
-  border-radius: 12px;
+  border-radius: var(--am-radius-lg);
   margin-top: 15px;
   background: var(--am-panel);
 }
@@ -497,7 +497,7 @@
   font: 8px var(--font-mono, monospace);
   color: var(--am-muted);
   padding: 4px 7px;
-  border-radius: 5px;
+  border-radius: var(--am-radius-sm);
   background: color-mix(in srgb, var(--am-bg) 85%, transparent);
 }
 .sd-label-client {
@@ -751,7 +751,7 @@
     left: 0;
     width: min(320px, 100vw);
     height: auto;
-    box-shadow: 20px 12px 60px #0003;
+    box-shadow: var(--am-shadow-2);
     z-index: 22;
   }
   .sd-rail.is-open {
