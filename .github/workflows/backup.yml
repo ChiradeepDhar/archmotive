@@ -1,0 +1,157 @@
+# Nightly encrypted database backup with a restore drill, at no cost.
+#
+# Production mode (nightly, or a manual run): dumps the production database through BACKUP_DB_URL,
+# encrypts it with BACKUP_PASSPHRASE, keeps the encrypted archive as a private artifact for 14 days,
+# restores that archive into a throwaway Postgres, compares row counts, row-level security,
+# policies and functions with production, and records the result in ops.backup_verifications.
+# Maintenance that removes data refuses to run unless such a drill succeeded recently.
+#
+# Synthetic mode (pull requests that touch backups or migrations, or a manual run with
+# `synthetic`): the same steps against a database built from supabase/migrations, so the scripts
+# are proven without production credentials. See docs/operations/BACKUPS.md.
+name: Backup
+
+on:
+  schedule:
+    - cron: "41 2 * * *" # 02:41 UTC daily
+  workflow_dispatch:
+    inputs:
+      synthetic:
+        description: "Drill against a synthetic database instead of production"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "scripts/backup/**"
+      - ".github/workflows/backup.yml"
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Backup and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      LOCAL: postgres://postgres:postgres@localhost:5432
+      # The runner context is not available at job level; the runner is ephemeral, so /tmp is private to this run.
+      OUT: /tmp/archmotive-backup
+      SYNTHETIC: ${{ github.event_name == 'pull_request' || inputs.synthetic == true }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide whether production backups are configured
+        id: mode
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ "$SYNTHETIC" = "true" ]; then echo "run=synthetic" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$BACKUP_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::notice::BACKUP_DB_URL and BACKUP_PASSPHRASE are not set, so no backup was taken. See docs/operations/BACKUPS.md."
+            echo "run=skip" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=production" >> "$GITHUB_OUTPUT"
+
+      - name: Install the PostgreSQL 17 client (pg_dump must be at least the server version)
+        if: steps.mode.outputs.run != 'skip'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17 jq
+          chmod +x scripts/backup/backup.sh
+
+      - name: Build the synthetic source database from the migrations
+        if: steps.mode.outputs.run == 'synthetic'
+        run: |
+          P="/usr/lib/postgresql/17/bin/psql -X -q -v ON_ERROR_STOP=1"
+          $P "$LOCAL/postgres" -c "create database source" -c "create database drill"
+          $P "$LOCAL/source" -f scripts/backup/supabase-baseline.sql
+          for f in supabase/migrations/*.sql; do $P "$LOCAL/source" -f "$f"; done
+          $P "$LOCAL/source" <<'SQL'
+          insert into auth.users (id, email) values
+            ('11111111-1111-4111-8111-111111111111', 'a@example.test'),
+            ('22222222-2222-4222-8222-222222222222', 'b@example.test');
+          insert into public.progress (user_id, data, updated_at) values
+            ('11111111-1111-4111-8111-111111111111', '{"xp": 120}', now()),
+            ('22222222-2222-4222-8222-222222222222', '{"xp": 0}', now());
+          insert into public.workspaces (user_id, key, files, seed, updated_at) values
+            ('11111111-1111-4111-8111-111111111111', 'project', '{"src/app.ts": "export {}"}', 1, now());
+          insert into public.user_roles (user_id, role) values ('11111111-1111-4111-8111-111111111111', 'admin');
+          SQL
+
+      - name: Dump and encrypt
+        if: steps.mode.outputs.run != 'skip'
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ "${{ steps.mode.outputs.run }}" = "synthetic" ]; then
+            BACKUP_DB_URL="$LOCAL/source"; BACKUP_PASSPHRASE="synthetic-drill-${{ github.run_id }}"
+          fi
+          scripts/backup/backup.sh dump "$BACKUP_DB_URL" "$BACKUP_PASSPHRASE" "$OUT"
+
+      - name: Keep the encrypted backup (14 days, private to this repository)
+        if: steps.mode.outputs.run == 'production'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-backup-${{ github.run_id }}
+          path: |
+            ${{ env.OUT }}/backup.tar.gpg
+            ${{ env.OUT }}/backup.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Restore drill into a throwaway database
+        id: drill
+        if: steps.mode.outputs.run != 'skip'
+        continue-on-error: true
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ "${{ steps.mode.outputs.run }}" = "synthetic" ]; then
+            BACKUP_PASSPHRASE="synthetic-drill-${{ github.run_id }}"
+          else
+            /usr/lib/postgresql/17/bin/psql -X -q "$LOCAL/postgres" -c "create database drill"
+          fi
+          scripts/backup/backup.sh drill "$LOCAL/drill" "$BACKUP_PASSPHRASE" "$OUT"
+
+      - name: Record the drill result
+        if: steps.mode.outputs.run != 'skip' && always()
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+        run: |
+          [ -f "$OUT/backup.tar.gpg" ] || { echo "::error::No backup archive was produced, so there is nothing to record."; exit 1; }
+          [ -f "$OUT/drill.json" ] || jq -n '{status: "failed", detail: "The restore did not complete; see the workflow log.", tables: {}}' > "$OUT/drill.json"
+          if [ "${{ steps.mode.outputs.run }}" = "synthetic" ]; then BACKUP_DB_URL="$LOCAL/source"; fi
+          scripts/backup/backup.sh record "$BACKUP_DB_URL" "$OUT" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Fail when the drill failed
+        if: steps.mode.outputs.run != 'skip' && steps.drill.outcome != 'success'
+        run: |
+          echo "::error::The restore drill failed: $(jq -r .detail "$OUT/drill.json")"
+          exit 1
+
+      - name: Synthetic check, the verification was recorded
+        if: steps.mode.outputs.run == 'synthetic'
+        run: |
+          n=$(/usr/lib/postgresql/17/bin/psql -X -t -A "$LOCAL/source" -c "select count(*) from ops.backup_verifications where status = 'verified'")
+          test "$n" = "1" || { echo "::error::Expected one verified drill record, found $n"; exit 1; }
