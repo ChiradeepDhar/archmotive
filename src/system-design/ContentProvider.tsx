@@ -55,11 +55,14 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
   const { owner, account, cloud } = useApp();
   // Signed-in learners read through the database; a local build without accounts reads the dev
   // server. Signed out (or with an expired session) there is no access: previews only.
+  // Depends on who is reading, never on the account object: a new reader would reload the open
+  // lesson, and the app re-renders often (sync status, progress).
+  const reader = account && !account.expired ? account.id : null;
   const access = useMemo<AssetAccess | null>(() => {
     const sb = supabase();
-    if (cloud && sb) return account && !account.expired ? { owner, fetch: (asset) => rpcAsset(sb, asset.sha256) } : null;
+    if (cloud && sb) return reader ? { owner, fetch: (asset) => rpcAsset(sb, asset.sha256) } : null;
     return base ? httpAccess(base, owner) : null;
-  }, [cloud, account, owner, base]);
+  }, [cloud, reader, owner, base]);
   const [catalog, setCatalog] = useState<AcademyCatalog | null>(null),
     [status, setStatus] = useState<Value["status"]>("loading"),
     [error, setError] = useState("");
@@ -158,7 +161,9 @@ export function useLesson(entry: LessonSummary | undefined) {
   useEffect(() => {
     let live = true;
     if (!entry) return;
-    setState({ hash: entry.sha256 });
+    // Reloading the lesson already shown (for example after the reader changes) keeps it on screen
+    // until the result arrives, instead of flashing the loading state.
+    setState((s) => (s.hash === entry.sha256 && s.lesson ? s : { hash: entry.sha256 }));
     void loadLesson(entry)
       .then((lesson) => {
         if (live) setState({ hash: entry.sha256, lesson });
