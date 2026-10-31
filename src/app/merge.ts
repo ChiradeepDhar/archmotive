@@ -43,7 +43,7 @@ const xp = (id: (typeof XP_RULES)[number]["id"]) => XP_RULES.find((r) => r.id ==
  * solution was opened before it was solved (a "reveal:<exercise id>" milestone) earns nothing.
  * Chapter n's exercise id is "ch<n>".
  */
-export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "labs" | "milestones">): number {
+export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "labs" | "katas" | "milestones">): number {
   const counts = (id: string) => !forfeited(p, id);
   const done = (m: Record<string, Entry>, id: (k: string) => string) =>
     Object.entries(m).filter(([k, e]) => e.status === "completed" && counts(id(k))).length;
@@ -52,6 +52,7 @@ export function recomputeXp(p: Pick<ProgressRec, "chapters" | "drills" | "labs" 
     done(p.chapters as Record<string, Entry>, (n) => `ch${n}`) * xp("chapter") +
     done(p.drills, (slug) => `drill:${slug}`) * xp("drill") +
     done(p.labs ?? {}, (slug) => `lab:${slug}`) * xp("lab") +
+    done(p.katas ?? {}, (slug) => `kata:${slug}`) * xp("kata") +
     keys.filter((k) => k.startsWith("fix:") && counts(k.slice("fix:".length))).length * xp("fix") +
     keys.filter((k) => k.startsWith("robust:") && counts(k.slice("robust:".length))).length * xp("robust")
   );
@@ -65,6 +66,7 @@ export function mergeProgress(a: ProgressRec, b: ProgressRec, owner = a.owner): 
     chapters: mergeMap(a.chapters, b.chapters),
     drills: mergeMap(a.drills, b.drills),
     labs: mergeMap(a.labs ?? {}, b.labs ?? {}),
+    katas: mergeMap(a.katas ?? {}, b.katas ?? {}),
     practiceDays: [...new Set([...a.practiceDays, ...b.practiceDays])].sort().slice(-400),
     milestones,
     xp: 0,
@@ -104,7 +106,7 @@ export function planGuestMigration(guest: OwnerData, account: OwnerData, account
   for (const w of guest.workspaces) {
     const target = rekey(w.key);
     const remoteKey = remoteWorkspaceKey(w.key);
-    const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} ${w.kind === "lab" ? "lab" : "drill"}`;
+    const name = remoteKey === "project" ? "your project" : `the ${w.drillId ?? remoteKey} ${w.kind === "lab" ? "lab" : w.kind === "kata" ? "kata" : "drill"}`;
     const current = existing.get(remoteKey);
     if (w.kind === "academy") {
       workspaces.push({ ...w, owner: accountOwner, key: target, files: mergeLearningFiles(current?.files ?? {}, w.files), updatedAt: Math.max(now, (current?.updatedAt ?? 0) + 1, w.updatedAt) });

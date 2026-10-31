@@ -24,6 +24,7 @@ Checks on the live site and production after each merge, newest first (2026).
 
 | Date | Release | Check | Result |
 |---|---|---|---|
+| 31 Oct | `a0b22f7`: stage 6 (#24) | Live site after deploy | The live stylesheet carries the design tokens (`--am-radius-sm: 6px`, `--am-radius-md: 10px`, `--am-shadow-2`, `--am-focus`, `--am-duration-fast`) and the global `:focus-visible` rule. The homepage animation runs, including with reduced motion; Practice lists 15 items; a lesson preview loads from `archmotive-academy.pages.dev`. |
 | 31 Oct | `813df39`: stage 5 (#23), migration 0017 | Owner pages, signed in as the admin | The owner was assigned with `set_application_admin` (GitHub-linked account). Analytics shows the 10,000-event cap. Customers lists the account with join date, activity, access, XP and storage. Anonymous calls to `admin_customers` are refused (401). |
 | 31 Oct | Content #16, app variable `ACADEMY_CONTENT_URL` | Academy catalog on a fresh address | The stage 5 deploy was first blocked by `check-academy-source.mjs`: Cloudflare's edge still served pre-stage-1 bodies (`s-maxage=604800`) at exact URLs on `archmotive-academy-content.pages.dev`. The catalog moved to `archmotive-academy.pages.dev` (`noindex`; all 27 body paths 404, through the cache and from the origin) and the deploy passed. The owner then deleted the old project: its hostname and the deployments `f1abbf61` and `7f1bbc07` no longer resolve. |
 | 31 Oct | `cc75106`: stage 4 (#22), migration 0016 | Retention on production | Owner's dry run (`ops.run_retention(300, true)`) completed with every count 0: nothing is old enough yet. pg_cron is on and `archmotive-retention` is scheduled at 03:23 UTC daily (active). The first nightly run is still to come. |
@@ -226,3 +227,34 @@ Checks on the live site and production after each merge, newest first (2026).
   Academy hub and a lesson. It found and fixed one real issue: a homepage label that screen
   readers ignored.
 - **Preserved:** routes, behaviour, learner data, and the homepage animation.
+
+### Stage 7: multilingual execution (TypeScript, JavaScript, Python)
+
+- **Runtime contract (`src/engine/kata/`):**
+  - language-neutral scenarios;
+  - one result shape with distinct statuses (passed, failed, compile error, timeout, platform
+    error);
+  - bounded output.
+  - TypeScript and JavaScript run in QuickJS in a worker. Python runs in self-hosted Pyodide in an
+    opaque-origin sandboxed frame. See `docs/EXECUTION.md`.
+- **Migration `0018_katas.sql`:** the exercise and module kind `kata`, and `kata:` workspace and
+  checkpoint keys.
+- **Content repository:** three katas, each with starters and references in all three languages,
+  visible and hidden scenarios, and an editorial:
+  - LRU cache;
+  - token bucket;
+  - parking allocation.
+
+  The publish gate (`tests/katas.test.ts`) runs every language. Hidden scenarios never reach
+  public output (registry test).
+- **App:**
+  - `/kata/:slug` with a language picker and one draft per language, synced as a `kata:` workspace;
+  - Practice lists the katas;
+  - a pass is a practice pass worth 20 XP, kept in progress and synced.
+- **Local headers:** the dev server and `vite preview` now apply `public/_headers` per path, the
+  way Cloudflare does. Before, preview gave every path the `/*` block, so the runner would have been
+  refused framing.
+- **Java and C++:** deferred, with the criteria for reconsidering them, in `docs/EXECUTION.md`.
+- **Owner:**
+  - apply 0018 before merging the content PR, or publishing katas is refused;
+  - after deploy, the smoke job checks the runner's headers on the live site.

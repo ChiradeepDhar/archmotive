@@ -1,3 +1,4 @@
+import type { KataBody } from "@/engine/kata/types";
 import type { ExerciseCode } from "@/engine/judge";
 import type { ScenarioMeta } from "@/engine/scenario";
 import type { ProjectFiles } from "@/engine/types";
@@ -93,6 +94,23 @@ export interface Lab {
   premium: boolean;
 }
 
+/**
+ * A kata: a short design exercise in TypeScript, JavaScript or Python. Its scenarios are language
+ * neutral (src/engine/kata); hidden scenarios and references never reach the browser.
+ */
+export interface Kata extends KataBody {
+  kind: "kata";
+  /** Exercise id, "kata:lru-cache". */
+  id: string;
+  /** "lru-cache". */
+  slug: string;
+  minutes: number;
+  concepts: string[];
+  trackId: string;
+  revision: number;
+  premium: boolean;
+}
+
 /** A catalog row: what lists, the dashboard and progress rules need, without the exercise itself. */
 export interface CatalogEntry {
   /** Mission id: "ch3" for chapters, "drill:webhook-storm" for drills. */
@@ -100,7 +118,7 @@ export interface CatalogEntry {
   /** The id inside the track: "ch3", "webhook-storm". */
   slug: string;
   trackId: string;
-  kind: "chapter" | "drill" | "lab";
+  kind: "chapter" | "drill" | "lab" | "kata";
   number: number | null;
   title: string;
   summary: string;

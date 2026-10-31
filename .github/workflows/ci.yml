@@ -177,3 +177,17 @@ jobs:
           test "$deployed" = "$GITHUB_SHA" || { echo "::error::$SITE serves $deployed, expected $GITHUB_SHA"; exit 1; }
           test "$(curl -fsS -o /dev/null -w '%{http_code}' "$SITE/")" = "200"
           echo "Live: $SITE serves $GITHUB_SHA."
+
+      # The isolated Python runner needs its own headers (public/_headers, block /runner/*): its frame has
+      # an opaque origin, so it fetches Pyodide cross-origin, and only this site may frame it.
+      - name: The Python runner is served with its own policy
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          headers=$(curl -fsS -D - -o /dev/null "$SITE/runner/python.html" | tr -d '\r')
+          echo "$headers" | grep -qi '^access-control-allow-origin: \*$' || { echo "::error::/runner/python.html has no Access-Control-Allow-Origin: *"; exit 1; }
+          csp=$(echo "$headers" | grep -i '^content-security-policy:' || true)
+          echo "$csp" | grep -q "frame-ancestors 'self'" || { echo "::error::/runner/python.html CSP lacks frame-ancestors 'self': $csp"; exit 1; }
+          if echo "$csp" | grep -q "frame-ancestors 'none'"; then echo "::error::/runner/python.html still has the site CSP (frame-ancestors 'none')"; exit 1; fi
+          if echo "$headers" | grep -qi '^x-frame-options:'; then echo "::error::/runner/python.html still sends X-Frame-Options"; exit 1; fi
+          test "$(curl -fsS -o /dev/null -w '%{http_code}' "$SITE/runner/pyodide/pyodide-lock.json")" = "200"
+          echo "Live: the Python runner has its own policy and Pyodide is self-hosted."

@@ -6,7 +6,8 @@ import { db } from "@/app/store";
 import { JUDGE_API_VERSION } from "@/engine/judge-runtime";
 import type { ScenarioMeta } from "@/engine/scenario";
 import { LAB_RUNTIME_VERSION } from "@/engine/lab/types";
-import type { Catalog, CatalogEntry, Lab, Mission } from "./types";
+import { KATA_RUNTIME_VERSION, type KataBody } from "@/engine/kata/types";
+import type { Catalog, CatalogEntry, Kata, Lab, Mission } from "./types";
 
 export interface ExerciseRecord {
   id: string;
@@ -47,7 +48,7 @@ const PAGE = 1000; // PostgREST's default row limit per request
 interface CatalogRow {
   id: string;
   track_id: string;
-  kind: "chapter" | "drill" | "lab";
+  kind: "chapter" | "drill" | "lab" | "kata";
   number: number | null;
   title: string;
   summary: string;
@@ -64,7 +65,7 @@ interface CatalogRow {
   scenario_version: number;
 }
 
-const slugOf = (id: string) => id.replace(/^(drill|lab):/, "");
+const slugOf = (id: string) => id.replace(/^(drill|lab|kata):/, "");
 
 export const entryFromRow = (r: CatalogRow): CatalogEntry => ({
   id: r.id,
@@ -131,7 +132,7 @@ export interface RegistryFile {
   exercises: {
     id: string;
     trackId: string;
-    kind: "chapter" | "drill" | "lab";
+    kind: "chapter" | "drill" | "lab" | "kata";
     level?: "sde1" | "sde2" | null;
     number: number | null;
     title: string;
@@ -262,7 +263,27 @@ export function toMission(entry: CatalogEntry, rec: ExerciseRecord, kitSource: s
   } as unknown as Mission;
 }
 
-/** Loads a repository lab: its incident, checks and starting repository (verified against its hash). */
+/** Loads a kata: its prompt, class API, starters and visible scenarios (verified against their hash). */
+export async function loadKata(src: ContentSource, entry: CatalogEntry): Promise<Kata> {
+  const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
+  try {
+    let rec = src.cacheable === false ? undefined : await db.getContent<ExerciseRecord>(key);
+    if (!rec) {
+      const fetched = await src.exercise(entry.id, entry.revision);
+      if (!fetched) throw entry.premium ? new ContentUnavailableError("This is a premium kata.", "locked") : new ContentUnavailableError("This kata is not available.", "missing");
+      rec = fetched;
+      if (src.cacheable !== false) await db.putContent(key, rec);
+    }
+    if (rec.body.code.judgeApi > KATA_RUNTIME_VERSION) throw new ContentUnavailableError("This kata needs a newer version of Archmotive. Reload the page to update.", "update");
+    const body = JSON.parse(await loadModule(src, rec.kitHash)) as KataBody;
+    return { ...body, kind: "kata", id: entry.id, slug: entry.slug, minutes: entry.minutes, concepts: entry.concepts, trackId: entry.trackId, revision: rec.revision, premium: entry.premium };
+  } catch (e) {
+    if (e instanceof ContentUnavailableError) throw e;
+    if (isOffline(e)) throw new ContentUnavailableError("You are offline, and this kata has not been opened on this device before.", "offline");
+    throw new ContentUnavailableError(`The kata could not be loaded: ${e instanceof Error ? e.message : String(e)}`, "broken");
+  }
+}
+
 export async function loadLab(src: ContentSource, entry: CatalogEntry): Promise<Lab> {
   const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
   try {

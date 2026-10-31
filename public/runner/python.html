@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The same policy as the /runner/* block of _headers, so it holds even where headers differ. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+<title>Archmotive Python runner</title>
+<!-- Loaded only inside a sandboxed frame (allow-scripts, opaque origin) by the kata page. -->
+<script src="python-runner.js"></script>
