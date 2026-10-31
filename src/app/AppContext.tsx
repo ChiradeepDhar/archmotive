@@ -128,7 +128,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const explicitSignOut = useRef(false);
 
   const sessionUserId = session?.user.id ?? null;
-  const account: Account | null = session ? accountFrom(session) : lastAccount ? { ...lastAccount, expired: true } : null;
+  // The same object until the session or remembered account changes, so effects that depend on it
+  // do not re-run on every render.
+  const account = useMemo<Account | null>(() => (session ? accountFrom(session) : lastAccount ? { ...lastAccount, expired: true } : null), [session, lastAccount]);
   const owner = account ? ownerForUser(account.id) : OWNER_GUEST;
 
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
