@@ -4,6 +4,13 @@ import { keyProblem, urlProblem } from '@/app/supabase';
 export const VISITOR_KEY = 'am.analytics.browser';
 export const OPT_OUT_KEY = 'am.analytics.opt-out';
 export const PRIVACY_EVENT = 'am:analytics-preference';
+/** When the collector's daily allowance is spent, every tab of this browser waits until it resets. */
+export const PAUSE_KEY = 'am.analytics.paused-until';
+/**
+ * At most one presence ping per visible tab in about this interval (views are sent as they happen).
+ * Below the owner report's five-minute "active now" window, jitter included, so a visible tab stays counted.
+ */
+export const PRESENCE_MS = 4 * 60_000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export function privacySignal(nav: Pick<Navigator, 'doNotTrack'> & { globalPrivacyControl?: boolean }) {
@@ -48,16 +55,21 @@ export function installVisitorAnalytics(router: RouterSource) {
   let busy = false;
   let stopped = false;
   let backoffUntil = 0;
+  let lastSent = 0;
   let controller: AbortController | null = null;
   const allowed = () => !privacySignal(navigator) && !analyticsOptedOut();
+  const pausedUntil = () => { try { return Number(localStorage.getItem(PAUSE_KEY)) || 0; } catch { return 0; } };
+  const pause = (ms: number) => { try { localStorage.setItem(PAUSE_KEY, String(Date.now() + ms)); } catch { /* the in-memory backoff still applies */ } backoffUntil = Date.now() + ms; };
   const queueView = () => {
     const page = analyticsPage(path);
     pending = page && allowed() ? { event: crypto.randomUUID(), page } : null;
   };
   const send = async () => {
-    if (stopped || busy || document.visibilityState !== 'visible' || !navigator.onLine || !allowed() || Date.now() < backoffUntil) return;
+    if (stopped || busy || document.visibilityState !== 'visible' || !navigator.onLine || !allowed() || Date.now() < backoffUntil || Date.now() < pausedUntil()) return;
     const page = analyticsPage(path);
     if (!page) return;
+    // Views go out as they happen; a presence ping only when the last request is old enough.
+    if (!pending && Date.now() - lastSent < PRESENCE_MS * 0.8) return;
     let visitor: string | null = null;
     try { visitor = browserId(localStorage, () => crypto.randomUUID()); } catch { return; }
     if (!visitor) return;
@@ -72,9 +84,15 @@ export function installVisitorAnalytics(router: RouterSource) {
         headers: { 'Content-Type': 'application/json', apikey: key },
         body: JSON.stringify({ visitor, event, page: view?.page ?? page, view: !!view }),
       });
+      lastSent = Date.now();
       if (response.ok && pending?.event === event) pending = null;
-      if (response.status === 404 || response.status === 503) backoffUntil = Date.now() + 300000;
-      if (response.status === 429) backoffUntil = Date.now() + 30000;
+      if (response.status === 404 || response.status === 503) backoffUntil = Date.now() + PRESENCE_MS;
+      if (response.status === 429) {
+        const retry = Math.min(86400, Math.max(30, Number(response.headers.get('Retry-After')) || 30));
+        const reason = await response.json().then((b: { reason?: string } | null) => b?.reason).catch(() => undefined);
+        if (reason === 'daily') pause(retry * 1000); // spent until UTC midnight: stop, in every tab
+        else backoffUntil = Date.now() + Math.min(retry, 3600) * 1000;
+      }
     } catch { /* Best effort: an analytics failure never interrupts learning. */ }
     finally {
       window.clearTimeout(timeout);
@@ -98,7 +116,10 @@ export function installVisitorAnalytics(router: RouterSource) {
   };
   const storageChanged = (event: StorageEvent) => { if (event.key === OPT_OUT_KEY || event.key === null) preferenceChanged(); };
   const refresh = () => { void send(); };
-  const timer = window.setInterval(refresh, 30000);
+  // Jittered, so tabs opened together do not ping together.
+  let timer = 0;
+  const tick = () => { void send(); timer = window.setTimeout(tick, PRESENCE_MS * (0.9 + Math.random() * 0.2)); };
+  timer = window.setTimeout(tick, PRESENCE_MS * (0.9 + Math.random() * 0.2));
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('online', refresh);
   window.addEventListener(PRIVACY_EVENT, preferenceChanged);
@@ -107,7 +128,7 @@ export function installVisitorAnalytics(router: RouterSource) {
     stopped = true;
     controller?.abort();
     unsubscribe();
-    window.clearInterval(timer);
+    window.clearTimeout(timer);
     document.removeEventListener('visibilitychange', refresh);
     window.removeEventListener('online', refresh);
     window.removeEventListener(PRIVACY_EVENT, preferenceChanged);

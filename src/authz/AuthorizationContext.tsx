@@ -7,6 +7,11 @@ export interface Authorization extends AccessSnapshot {
   can: (permission: Permission) => boolean;
   refresh: () => void;
 }
+/**
+ * How long a role and permission snapshot is reused before focus, visibility or reconnect refreshes
+ * it. The UI only uses it to show or hide owner tools; the server checks permissions on every call.
+ */
+export const ACCESS_STALE_MS = 10 * 60_000;
 export const AuthorizationContext = createContext<Authorization>({ ...GUEST_ACCESS, can: () => false, refresh: () => {} });
 
 export function AuthorizationProvider({ children }: { children: ReactNode }) {
@@ -23,23 +28,26 @@ export function AuthorizationProvider({ children }: { children: ReactNode }) {
     if (!sb || !userId) return;
     let live = true;
     let busy = false;
+    let loadedAt = 0;
     let controller: AbortController | null = null;
-    const load = async () => {
+    const load = async (force = false) => {
       if (busy || document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - loadedAt < ACCESS_STALE_MS) return;
       busy = true;
       controller = new AbortController();
       const timeout = window.setTimeout(() => controller?.abort(), 8000);
       try {
         const { data, error } = await sb.rpc('current_access').abortSignal(controller.signal);
         const access = error ? null : parseAccess(data);
+        if (access) loadedAt = Date.now();
         if (live) setSnapshot(access ? { userId, ...access, status: 'ready' } : { userId, role: 'learner', permissions: [], status: 'unavailable' });
       } catch {
         if (live) setSnapshot({ userId, role: 'learner', permissions: [], status: 'unavailable' });
       } finally { window.clearTimeout(timeout); busy = false; }
     };
     const update = () => { void load(); };
-    update();
-    const timer = window.setInterval(update, 60000);
+    void load(true);
+    const timer = window.setInterval(update, ACCESS_STALE_MS);
     window.addEventListener('focus', update);
     window.addEventListener('online', update);
     document.addEventListener('visibilitychange', update);

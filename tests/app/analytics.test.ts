@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { analyticsPage, createVisitsHandler, parseVisit, visitCors, visitorHash } from '../../supabase/functions/visits/lib';
+import { analyticsPage, createVisitsHandler, parseVisit, secondsUntilUtcMidnight, visitCors, visitorHash } from '../../supabase/functions/visits/lib';
 import { analyticsOptedOut, browserId, privacySignal, VISITOR_KEY } from '../../src/analytics/tracker';
 
 const id = '12345678-1234-4234-8234-123456789abc';
@@ -7,6 +7,10 @@ describe('visitor measurement boundaries', () => {
   it('reduces workspace URLs and excludes private pages and auth tokens', () => {
     expect(analyticsPage('/m/customer-incident?code=private#notes')).toBe('/m/:incident');
     expect(analyticsPage('/practice?q=private')).toBe('/practice');
+    expect(analyticsPage('/system-design/hld/ticket-booking?step=2')).toBe('/system-design');
+    expect(analyticsPage('/system-design')).toBe('/system-design');
+    expect(analyticsPage('/lab/harbour-duplicate-confirmations')).toBe('/lab/:lab');
+    expect(analyticsPage('/lab/a/b')).toBeNull();
     expect(analyticsPage('/analytics')).toBeNull();
     expect(analyticsPage('/auth/callback?access_token=secret')).toBeNull();
     expect(analyticsPage('/unknown/customer@example.com')).toBeNull();
@@ -66,7 +70,16 @@ describe('visitor collector HTTP boundary', () => {
     expect((await createVisitsHandler({ enabled: true, secret: 'short', record })(request())).status).toBe(503);
     expect(record).not.toHaveBeenCalled();
     record.mockResolvedValue('limit');
-    expect((await createVisitsHandler({ enabled: true, secret: 's'.repeat(32), record })(request())).status).toBe(429);
+    const spent = await createVisitsHandler({ enabled: true, secret: 's'.repeat(32), record })(request());
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toEqual({ reason: 'daily' });
+    expect(Number(spent.headers.get('retry-after'))).toBeGreaterThan(0);
+    record.mockResolvedValue('too_fast');
+    const throttled = await createVisitsHandler({ enabled: true, secret: 's'.repeat(32), record })(request());
+    expect(throttled.status).toBe(429);
+    expect(await throttled.json()).toEqual({ reason: 'throttled' });
+    expect(throttled.headers.get('retry-after')).toBe('30');
+    expect(secondsUntilUtcMidnight(Date.UTC(2026, 9, 30, 23, 59, 0))).toBe(60);
     record.mockRejectedValue(new Error('Database offline'));
     expect((await createVisitsHandler({ enabled: true, secret: 's'.repeat(32), record })(request())).status).toBe(503);
   });

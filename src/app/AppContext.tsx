@@ -7,6 +7,7 @@ import {
   RETURN_KEY,
   enabledProviders,
   isAuthProvider,
+  providersFromConfig,
   needsSignIn,
   safeReturnPath,
   session as tabSession,
@@ -141,21 +142,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [migration, setMigration] = useState<AppState["migration"]>(null);
   const [migrationNotice, setMigrationNotice] = useState<string[] | null>(null);
   const [signInPrompt, setSignInPrompt] = useState<GateReason | null>(null);
-  const [providers, setProviders] = useState<AuthProvider[]>(["github"]);
+  const [providers, setProviders] = useState<AuthProvider[]>(() => providersFromConfig(import.meta.env.VITE_AUTH_PROVIDERS) ?? ["github"]);
   const [lastProvider, setLastProvider] = useState<AuthProvider | null>(() => {
     const saved = local.get<string>(LAST_PROVIDER_KEY);
     return isAuthProvider(saved) ? saved : null;
   });
 
-  // Ask Supabase which providers are on, so a provider appears here as soon as it is enabled there.
+  // The providers named at build time are shown at once. Supabase is asked which are actually on
+  // only when someone opens sign-in, so visitors who never sign in cause no Auth request (F04).
+  const settingsAsked = useRef(false);
   useEffect(() => {
-    if (!sb) return;
-    let live = true;
-    fetchAuthSettings().then((settings) => live && settings && setProviders(enabledProviders(settings)));
-    return () => {
-      live = false;
-    };
-  }, [sb]);
+    if (!sb || !signInPrompt || settingsAsked.current) return;
+    settingsAsked.current = true;
+    void fetchAuthSettings().then((settings) => settings && setProviders(enabledProviders(settings)));
+  }, [sb, signInPrompt]);
   const [message, setMessage] = useState("");
   const clearTimer = useRef<number>();
   const engine = useRef<SyncEngine | null>(null);

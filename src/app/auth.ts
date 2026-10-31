@@ -65,6 +65,12 @@ export function enabledProviders(settings: unknown): AuthProvider[] {
   return on.length ? on : ["github"];
 }
 
+/** Providers named at build time (VITE_AUTH_PROVIDERS, e.g. "google,github"); null when not set. */
+export function providersFromConfig(value: string | undefined): AuthProvider[] | null {
+  const list = [...new Set((value ?? "").split(",").map((p) => p.trim().toLowerCase()))].filter(isAuthProvider);
+  return list.length ? AUTH_PROVIDERS.filter((p) => list.includes(p)) : null;
+}
+
 /** "Google or GitHub": the enabled providers, for sentences such as "Sign in with …". */
 export const providerNames = (providers: readonly AuthProvider[]) => providers.map((p) => PROVIDER_LABEL[p]).join(" or ");
 

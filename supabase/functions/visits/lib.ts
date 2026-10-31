@@ -1,12 +1,21 @@
-export const PAGES = ['/', '/app', '/practice', '/settings', '/premium', '/m/:incident'] as const;
+export const PAGES = ['/', '/app', '/practice', '/settings', '/premium', '/m/:incident', '/system-design', '/lab/:lab'] as const;
 export type AnalyticsPage = typeof PAGES[number];
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
-/** Coarse routes only: never transmit query strings, hashes, exercise IDs or callback URLs. */
+/** Coarse routes only: never transmit query strings, hashes, exercise IDs, lesson or lab names, or callback URLs. */
 export function analyticsPage(path: string): AnalyticsPage | null {
   const pathname = path.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
   if (/^\/m\/[^/]+$/.test(pathname)) return '/m/:incident';
+  if (/^\/lab\/[^/]+$/.test(pathname)) return '/lab/:lab';
+  if (pathname === '/system-design' || pathname.startsWith('/system-design/')) return '/system-design';
   return PAGES.includes(pathname as AnalyticsPage) ? pathname as AnalyticsPage : null;
+}
+
+/** Seconds until the next UTC midnight, when the daily allowances reset. */
+export function secondsUntilUtcMidnight(now = Date.now()): number {
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  return Math.max(1, Math.ceil((next.getTime() - now) / 1000));
 }
 
 export function parseVisit(value: unknown) {
@@ -42,7 +51,11 @@ interface CollectorOptions {
 export function createVisitsHandler(options: CollectorOptions) {
   return async (req: Request): Promise<Response> => {
     const cors = visitCors(req.headers.get('origin'), options.allowedOrigins);
-    const reply = (status: number) => new Response(null, { status, headers: { ...(cors ?? {}), 'Cache-Control': 'no-store', ...(status === 429 ? { 'Retry-After': '30' } : {}) } });
+    const reply = (status: number) => new Response(null, { status, headers: { ...(cors ?? {}), 'Cache-Control': 'no-store' } });
+    // A daily allowance is spent until UTC midnight; throttling clears in seconds. Clients use the
+    // reason and Retry-After to stop sending, rather than retrying into a closed budget.
+    const busy = (reason: 'daily' | 'throttled', retryAfter: number) =>
+      new Response(JSON.stringify({ reason }), { status: 429, headers: { ...(cors ?? {}), 'Cache-Control': 'no-store', 'Content-Type': 'application/json', 'Retry-After': String(retryAfter) } });
     if (!cors) return reply(403);
     if (req.method === 'OPTIONS') return reply(204);
     if (req.method !== 'POST') return reply(405);
@@ -68,7 +81,10 @@ export function createVisitsHandler(options: CollectorOptions) {
     if (!visit) return reply(400);
     try {
       const verdict = await options.record({ ...visit, visitor: await visitorHash(visit.visitor, options.secret) });
-      return reply(verdict === 'ok' || verdict === 'duplicate' ? 204 : verdict === 'limit' || verdict === 'too_fast' ? 429 : 503);
+      if (verdict === 'ok' || verdict === 'duplicate') return reply(204);
+      if (verdict === 'limit') return busy('daily', secondsUntilUtcMidnight());
+      if (verdict === 'too_fast') return busy('throttled', 30);
+      return reply(503);
     } catch { return reply(503); } // Never log bodies, identifiers or database details.
   };
 }
