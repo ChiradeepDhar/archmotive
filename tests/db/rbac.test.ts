@@ -19,7 +19,7 @@ const access = (id: string) => runAs(db, 'authenticated', id, () => db.query<{ a
 describe('application RBAC', () => {
   it('gives unassigned accounts the learner role and grants analytics.read only to admin', async () => {
     expect(await access(USER)).toEqual({ role: 'learner', permissions: [] });
-    expect(await access(ADMIN)).toEqual({ role: 'admin', permissions: ['analytics.read'] });
+    expect(await access(ADMIN)).toEqual({ role: 'admin', permissions: ['analytics.read', 'customers.read'] });
     await expect(runAs(db, 'anon', null, () => db.query('select public.current_access()'))).rejects.toThrow(/permission denied/);
     await expect(runAs(db, 'authenticated', null, () => db.query('select public.current_access()'))).rejects.toThrow(/Sign in required/);
   });
@@ -37,13 +37,13 @@ describe('application RBAC', () => {
     expect((await runAs(db, 'authenticated', ADMIN, () => db.query('select * from public.user_roles'))).rows).toEqual([{ user_id: ADMIN, role: 'admin' }]);
   });
   it('re-evaluates roles and permissions at each request, without waiting for a new JWT', async () => {
-    expect((await access(ADMIN)).permissions).toEqual(['analytics.read']);
+    expect((await access(ADMIN)).permissions).toEqual(['analytics.read', 'customers.read']);
     await db.query("update public.user_roles set role = 'learner' where user_id = $1", [ADMIN]);
     expect(await access(ADMIN)).toEqual({ role: 'learner', permissions: [] });
     await expect(runAs(db, 'authenticated', ADMIN, () => db.query('select public.analytics_summary()'))).rejects.toThrow(/permission required/);
     await db.query("update public.user_roles set role = 'admin' where user_id = $1", [ADMIN]);
     await db.exec("delete from public.role_permissions where permission = 'analytics.read'");
-    expect(await access(ADMIN)).toEqual({ role: 'admin', permissions: [] });
+    expect(await access(ADMIN)).toEqual({ role: 'admin', permissions: ['customers.read'] });
     await db.exec("insert into public.role_permissions values ('admin', 'analytics.read')");
   });
   it('has removed the old analytics-specific membership mechanism', async () => {

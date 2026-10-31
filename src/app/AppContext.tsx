@@ -150,6 +150,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // The providers named at build time are shown at once. Supabase is asked which are actually on
   // only when someone opens sign-in, so visitors who never sign in cause no Auth request (F04).
+  // Keeps the account's profile and coarse "last active" time (migration 0017). The server writes at
+  // most every 5 minutes; a missing function (migration not applied yet) is ignored.
+  useEffect(() => {
+    if (!sb || !sessionUserId) return;
+    void sb.rpc("touch_profile").then(() => undefined, () => undefined);
+  }, [sb, sessionUserId]);
   const settingsAsked = useRef(false);
   useEffect(() => {
     if (!sb || !signInPrompt || settingsAsked.current) return;

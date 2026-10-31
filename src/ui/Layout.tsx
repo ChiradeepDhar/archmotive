@@ -48,6 +48,7 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
           Settings
         </NavLink>
         <Can permission="analytics.read"><NavLink to="/analytics" className={navClass}>Analytics</NavLink></Can>
+        <Can permission="customers.read"><NavLink to="/admin/customers" className={navClass}>Customers</NavLink></Can>
       </nav>
       <div className="am-app-header-tools">
         {children}

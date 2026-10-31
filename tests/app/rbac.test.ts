@@ -40,3 +40,13 @@ describe('RBAC UI guards', () => {
     expect(parseAccess({ role: 'superadmin', permissions: ['analytics.read'] })).toBeNull();
   });
 });
+
+describe('customer administration permission', () => {
+  it('accepts customers.read for the admin only', () => {
+    expect(parseAccess({ role: 'admin', permissions: ['analytics.read', 'customers.read'] })).toEqual({ role: 'admin', permissions: ['analytics.read', 'customers.read'] });
+    expect(parseAccess({ role: 'learner', permissions: ['customers.read'] })).toBeNull();
+    const admin: AccessSnapshot = { userId: 'admin-id', role: 'admin', permissions: ['customers.read'], status: 'ready' };
+    expect(permits(admin, 'customers.read')).toBe(true);
+    expect(permits(accessForUser(admin, 'someone-else'), 'customers.read')).toBe(false);
+  });
+});
