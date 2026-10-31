@@ -1,7 +1,8 @@
 // Archmotive's Python runner. It is loaded in a frame sandboxed with allow-scripts only, so its
 // origin is opaque: the learner's code cannot read the site's storage, cookies or session. Pyodide
 // runs in a worker inside this frame; a run that overstays its deadline gets the worker terminated
-// and a fresh one is started for the next run. Messages are accepted only from the parent window.
+// and a fresh one is started for the next run. The parent answers "runner-ready" with a private
+// MessagePort, accepted once and only from the parent window; runs and results use that port only.
 (function () {
   "use strict";
   // Run only when isolated. Loaded any other way (framed without the sandbox, or opened directly),
@@ -39,12 +40,19 @@
     ready = null;
   }
 
+  var port = null;
+
   function reply(message) {
-    parent.postMessage(message, "*");
+    port.postMessage(message);
   }
 
   window.addEventListener("message", function (event) {
-    if (event.source !== parent) return;
+    if (event.source !== parent || port || !event.data || event.data.type !== "connect" || !event.ports || !event.ports[0]) return;
+    port = event.ports[0];
+    port.onmessage = onRun;
+  });
+
+  function onRun(event) {
     var m = event.data;
     if (!m || m.type !== "run" || typeof m.nonce !== "string" || typeof m.source !== "string" || typeof m.harness !== "string") return;
     (ready || startWorker()).then(
@@ -67,7 +75,8 @@
         reply({ type: "result", nonce: m.nonce, error: "Python could not be loaded: " + (err && err.message ? err.message : String(err)) });
       }
     );
-  });
+  }
 
-  reply({ type: "runner-ready" });
+  // Carries no data: the parent answers with the port.
+  parent.postMessage({ type: "runner-ready" }, "*");
 })();
