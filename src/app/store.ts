@@ -248,6 +248,8 @@ export const db = {
   },
 
   getRun: async (id: string) => (await b()).get<RunRec>("runs", id),
+  /** Removes this device's copy of a run the server pruned or deleted. Never queued for upload. */
+  deleteRun: async (id: string) => (await b()).delete("runs", id),
   runs: async (workspaceKey: string) => (await (await b()).byWorkspace<RunRec>("runs", workspaceKey)).sort((x, y) => y.createdAt - x.createdAt),
   allRuns: async (owner: string) => byOwner<RunRec>(owner)(await (await b()).all<RunRec>("runs")).sort((x, y) => y.createdAt - x.createdAt),
   /** Keeps the most recent runs per workspace so local storage stays bounded. */
@@ -297,6 +299,8 @@ export const db = {
       }
     }
     await db.deleteContentPrefix(`academy:${owner}:`);
+    // Sync starts from the beginning again if this account signs in here later.
+    await db.deleteContentPrefix(`sync-watermark:${owner}`);
     workspaceListeners.forEach((fn) => fn(owner));
   },
 

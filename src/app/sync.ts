@@ -18,7 +18,7 @@ import {
   type WorkspaceRec,
 } from "./store";
 
-export type Table = "workspaces" | "checkpoints" | "runs" | "progress";
+export type Table = "workspaces" | "checkpoints" | "runs" | "progress" | "sync_tombstones";
 
 export class RemoteError extends Error {
   constructor(
@@ -34,13 +34,16 @@ export class RemoteError extends Error {
 export interface Remote {
   upsert(table: Table, rows: object[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }): Promise<void>;
   remove(table: Table, match: Record<string, string>): Promise<void>;
-  list<T>(table: Table, columns: string, opts?: { orderBy?: string; limit?: number }): Promise<T[]>;
+  /** Rows written after `afterSeq` in server order (migration 0015), at most `limit`, oldest first. */
+  page<T>(table: Table, columns: string, afterSeq: number, limit: number): Promise<T[]>;
 }
 
 function classify(error: { message?: string; code?: string } | null, status: number): RemoteError {
   const message = error?.message ?? `HTTP ${status}`;
   if (status === 0 || /fetch|network|timed? ?out/i.test(message)) return new RemoteError(message, "network");
   if (status === 401 || error?.code === "PGRST301" || /jwt/i.test(message)) return new RemoteError(message, "auth");
+  if (error?.code === "53400")
+    return new RemoteError("Cloud storage for your account is full. This change is kept on this device; delete old checkpoints in Settings to free space.", "rejected");
   return new RemoteError(message, "rejected");
 }
 
@@ -54,11 +57,8 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
       const { error, status } = await sb.from(table).delete().match(match);
       if (error) throw classify(error, status);
     },
-    async list<T>(table: Table, columns: string, opts?: { orderBy?: string; limit?: number }) {
-      let q = sb.from(table).select(columns);
-      if (opts?.orderBy) q = q.order(opts.orderBy, { ascending: false });
-      if (opts?.limit) q = q.limit(opts.limit);
-      const { data, error, status } = await q;
+    async page<T>(table: Table, columns: string, afterSeq: number, limit: number) {
+      const { data, error, status } = await sb.from(table).select(columns).gt("server_seq", afterSeq).order("server_seq", { ascending: true }).limit(limit);
       if (error) throw classify(error, status);
       return (data ?? []) as T[];
     },
@@ -69,7 +69,18 @@ export function supabaseRemote(sb: SupabaseClient): Remote {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-export interface WorkspaceRow {
+/** Set by the database on every write (migration 0015); never sent by this client. */
+interface Stamped {
+  server_seq?: number;
+  server_received_at?: string;
+}
+export interface TombstoneRow {
+  table_name: "checkpoints" | "runs";
+  record_key: string;
+  server_seq: number;
+  deleted_at: string;
+}
+export interface WorkspaceRow extends Stamped {
   user_id: string;
   key: string;
   files: Record<string, string>;
@@ -78,7 +89,7 @@ export interface WorkspaceRow {
   note: string;
   updated_at: string;
 }
-export interface CheckpointRow {
+export interface CheckpointRow extends Stamped {
   id: string;
   user_id: string;
   workspace_key: string;
@@ -88,7 +99,7 @@ export interface CheckpointRow {
   mission_id: string | null;
   created_at: string;
 }
-export interface RunRow {
+export interface RunRow extends Stamped {
   id: string;
   user_id: string;
   workspace_key: string;
@@ -104,7 +115,7 @@ export interface RunRow {
   checks: RunRec["checks"];
   created_at: string;
 }
-export interface ProgressRow {
+export interface ProgressRow extends Stamped {
   user_id: string;
   data: Omit<ProgressRec, "owner" | "updatedAt">;
   updated_at: string;
@@ -204,6 +215,15 @@ export interface SyncStatus {
 }
 
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
+/** Rows per request when pulling; pages continue until a short page, so nothing is ever cut off. */
+export const PULL_PAGE = 100;
+/**
+ * A sequence number is drawn when a write starts and becomes visible when it commits, so a row can
+ * appear behind one already seen. The watermark only moves past rows received this long before the
+ * newest seen; later rows are read again next time (applying them twice changes nothing).
+ */
+const SETTLE_MS = 60_000;
+const watermarkKey = (owner: string) => `sync-watermark:${owner}`;
 
 export class SyncEngine {
   readonly owner: string;
@@ -369,15 +389,24 @@ export class SyncEngine {
   async pull() {
     if (this.stopped) return;
     await this.setStatus({ state: "syncing" });
-    const [workspaces, checkpoints, runs, progress] = await Promise.all([
-      this.remote.list<WorkspaceRow>("workspaces", "user_id,key,files,active_file,seed,note,updated_at"),
-      this.remote.list<CheckpointRow>("checkpoints", "id,user_id,workspace_key,label,files,auto,mission_id,created_at", { orderBy: "created_at", limit: 200 }),
-      this.remote.list<RunRow>(
-        "runs",
-        "id,user_id,workspace_key,mission_id,scenario_id,scenario_version,seed,runner_version,verdict,run_status,passed,total,checks,created_at",
-        { orderBy: "created_at", limit: 200 },
-      ),
-      this.remote.list<ProgressRow>("progress", "user_id,data,updated_at"),
+    // Only what changed since the last pull, in server order, page by page (F08).
+    const since = (await db.getContent<number>(watermarkKey(this.owner)).catch(() => undefined)) ?? 0;
+    const read = async <R extends { server_seq?: number }>(table: Table, columns: string) => {
+      const rows: R[] = [];
+      for (let after = since; ; ) {
+        const page = await this.remote.page<R>(table, columns, after, PULL_PAGE);
+        rows.push(...page);
+        if (page.length < PULL_PAGE) return rows;
+        after = Number(page[page.length - 1].server_seq);
+      }
+    };
+    const stamp = "server_seq,server_received_at";
+    const [workspaces, checkpoints, runs, progress, tombstones] = await Promise.all([
+      read<WorkspaceRow>("workspaces", `user_id,key,files,active_file,seed,note,updated_at,${stamp}`),
+      read<CheckpointRow>("checkpoints", `id,user_id,workspace_key,label,files,auto,mission_id,created_at,${stamp}`),
+      read<RunRow>("runs", `id,user_id,workspace_key,mission_id,scenario_id,scenario_version,seed,runner_version,verdict,run_status,passed,total,checks,created_at,${stamp}`),
+      read<ProgressRow>("progress", `user_id,data,updated_at,${stamp}`),
+      read<TombstoneRow>("sync_tombstones", "table_name,record_key,server_seq,deleted_at"),
     ]);
     this.lastPullAt = this.now();
     const pendingIds = new Set((await db.pending(this.owner)).map((p) => p.id));
@@ -421,6 +450,12 @@ export class SyncEngine {
     for (const row of runs) {
       if (!(await db.getRun(row.id))) await db.putRun(fromRow.run(row, this.owner), { fromSync: true, keep: 50 });
     }
+    // Deleted elsewhere, or pruned by the server: remove this device's copy, unless it has unsent changes.
+    for (const t of tombstones) {
+      if (t.table_name === "checkpoints" && !isPending("checkpoint", t.record_key) && (await db.getCheckpoint(t.record_key)))
+        await db.deleteCheckpoint(t.record_key, { fromSync: true });
+      if (t.table_name === "runs") await db.deleteRun(t.record_key);
+    }
     if (progress[0]) {
       const remote = fromRow.progress(progress[0], this.owner);
       const local = await db.getProgress(this.owner);
@@ -430,6 +465,15 @@ export class SyncEngine {
       } else {
         await db.putProgress({ ...merged, updatedAt: this.now() });
       }
+    }
+    // Advance past settled rows only (see SETTLE_MS).
+    const seen = [...workspaces, ...checkpoints, ...runs, ...progress].map((r) => ({ seq: Number(r.server_seq), at: Date.parse(r.server_received_at ?? "") }))
+      .concat(tombstones.map((t) => ({ seq: Number(t.server_seq), at: Date.parse(t.deleted_at) })))
+      .filter((r) => Number.isFinite(r.seq) && Number.isFinite(r.at));
+    if (seen.length) {
+      const newest = Math.max(...seen.map((r) => r.at));
+      const settled = seen.filter((r) => r.at <= newest - SETTLE_MS).map((r) => r.seq);
+      if (settled.length) await db.putContent(watermarkKey(this.owner), Math.max(since, ...settled)).catch(() => {});
     }
   }
 }
