@@ -16,3 +16,17 @@
 
 /release.json
   Cache-Control: no-store
+
+# The isolated Python runner (src/engine/kata/client.ts). It is framed by this site in a sandbox
+# without allow-same-origin, so its origin is opaque; it needs its own policy: framing by this site,
+# a worker from a blob, WebAssembly, and network only to this site (for the Python files).
+/runner/*
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  ! Cross-Origin-Resource-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:; worker-src blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
+
+/runner/pyodide/*
+  Cache-Control: public, max-age=604800

@@ -19,6 +19,7 @@ import { installVisitorAnalytics } from "./analytics/tracker";
 
 const Workspace = lazy(() => import("./pages/Workspace"));
 const LabWorkspace = lazy(() => import("./pages/LabWorkspace"));
+const KataWorkspace = lazy(() => import("./pages/KataWorkspace"));
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
 const Premium = lazy(() => import("./pages/Premium").then((m) => ({ default: m.Premium })));
@@ -61,6 +62,15 @@ const router = createBrowserRouter([
     element: (
       <Suspense fallback={<Loading />}>
         <LabWorkspace />
+      </Suspense>
+    ),
+    errorElement: <RouteError />,
+  },
+  {
+    path: "/kata/:kataSlug",
+    element: (
+      <Suspense fallback={<Loading />}>
+        <KataWorkspace />
       </Suspense>
     ),
     errorElement: <RouteError />,

@@ -30,7 +30,7 @@ function PracticeInner() {
   const { catalog, conceptTitle, entry } = useContent();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "lab" | "all";
+  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "lab" | "kata" | "all";
   const concept = params.get("concept") ?? "all";
   const difficulty = Number(params.get("difficulty") ?? 0);
   const status = (params.get("status") ?? "all") as "all" | "open" | "completed" | "locked";
@@ -46,10 +46,10 @@ function PracticeInner() {
   };
 
   const done = (e: CatalogEntry) =>
-    e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : e.kind === "lab" ? progress.labs?.[e.slug]?.status === "completed" : progress.drills[e.slug]?.status === "completed";
+    e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : e.kind === "lab" ? progress.labs?.[e.slug]?.status === "completed" : e.kind === "kata" ? progress.katas?.[e.slug]?.status === "completed" : progress.drills[e.slug]?.status === "completed";
   // Labs stand alone: open to everyone from the start.
-  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || isDrillUnlocked(progress, e));
-  const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`);
+  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || e.kind === "kata" || isDrillUnlocked(progress, e));
+  const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : e.kind === "kata" ? `/kata/${e.slug}` : `/m/${e.id}`);
 
   const rows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -79,7 +79,7 @@ function PracticeInner() {
 
   return (
     <div className="am-app-page am-practice-page">
-      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents and full repository labs. Working code. Each drill opens after the chapter that introduces its concept; labs are open from the start." />
+      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents, full repository labs and design katas. Working code. Each drill opens after the chapter that introduces its concept; labs and katas are open from the start." />
       <div className="am-stat-grid">
         <StatCard label="Matching incidents" value={rows.length} detail="Chapters, drills and labs in your selection" />
         <StatCard label="Ready to practise" value={available} detail="Unlocked and waiting for your next fix" tone="apricot" />
@@ -100,6 +100,7 @@ function PracticeInner() {
             <option value="drill">Drills</option>
             <option value="chapter">Chapters</option>
             <option value="lab">Repository labs</option>
+            <option value="kata">Katas (TS, JS, Python)</option>
             <option value="all">Everything</option>
           </select>
         </label>
@@ -178,6 +179,7 @@ function PracticeInner() {
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
                     {e.kind === "lab" && <Badge className="ml-2">Repository lab</Badge>}
+                    {e.kind === "kata" && <Badge className="ml-2">Kata</Badge>}
                     {e.premium && <Badge tone="accent" className="ml-2">Premium</Badge>}
                     {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>

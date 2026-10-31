@@ -214,6 +214,28 @@ export function dailyRecommendation(p: ProgressRec, runs: RunRec[], now: number,
 }
 
 /**
+ * A kata run passed every visible scenario (browser practice). Completes the kata once and earns its
+ * practice points, unless its solution was opened before it was solved.
+ */
+export function applyKataResult(prev: ProgressRec, kata: { id: string; slug: string }, passed: boolean, now: number, timeZone: string): { progress: ProgressRec; completed: { xp: number; forfeited: boolean } | null } {
+  const p: ProgressRec = structuredClone(prev);
+  const katas = (p.katas ??= {});
+  const today = dateKey(now, timeZone);
+  if (!p.practiceDays.includes(today)) p.practiceDays = [...p.practiceDays, today].slice(-400);
+  const entry = katas[kata.slug] ?? { status: "in_progress" as const, startedAt: now };
+  if (!passed || entry.status === "completed") {
+    katas[kata.slug] = entry;
+    return { progress: p, completed: null };
+  }
+  katas[kata.slug] = { ...entry, status: "completed", completedAt: now };
+  const lost = forfeited(p, kata.id);
+  const xp = lost ? 0 : xpFor("kata");
+  p.xp += xp;
+  if (!p.milestones["first-kata"]) p.milestones["first-kata"] = now;
+  return { progress: p, completed: { xp, forfeited: lost } };
+}
+
+/**
  * A lab submission was graded. A passing one completes the lab (once) and earns the lab's points,
  * unless its solution was opened before it was solved.
  */

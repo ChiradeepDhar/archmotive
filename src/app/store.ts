@@ -13,7 +13,7 @@ export const isAccountOwner = (owner: string) => owner.startsWith("u:");
 export interface WorkspaceRec {
   key: string;
   owner: string;
-  kind: "project" | "drill" | "lab" | "academy";
+  kind: "project" | "drill" | "lab" | "academy" | "kata";
   /** The drill's or lab's slug. */
   drillId?: string;
   /** For a lab: only the files the learner changed or added; the starting repository is content. */
@@ -61,6 +61,8 @@ export interface ProgressRec {
   drills: Record<string, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number }>;
   /** Repository labs, by slug. Optional: progress saved before labs existed has none. */
   labs?: Record<string, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number }>;
+  /** Katas, by slug: completed when every visible scenario passes in one language (browser practice). */
+  katas?: Record<string, { status: "in_progress" | "completed"; startedAt: number; completedAt?: number }>;
   practiceDays: string[];
   milestones: Record<string, number>;
   xp: number;
@@ -94,7 +96,7 @@ export interface OwnerData {
   progress: ProgressRec;
 }
 
-export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters: {}, drills: {}, labs: {}, practiceDays: [], milestones: {}, xp: 0 });
+export const emptyProgress = (owner: string): ProgressRec => ({ owner, chapters: {}, drills: {}, labs: {}, katas: {}, practiceDays: [], milestones: {}, xp: 0 });
 
 /** "u:abc|drill:webhook-storm" -> "drill:webhook-storm" (the key the cloud stores). */
 export const remoteWorkspaceKey = (localKey: string) => localKey.slice(localKey.indexOf("|") + 1);

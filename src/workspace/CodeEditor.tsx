@@ -38,7 +38,7 @@ const OPTIONS = {
 
 const uri = (path: string) => `file:///${path}`;
 const lang = (path: string) =>
-  path.endsWith(".ts") ? "typescript" : path.endsWith(".js") ? "javascript" : path.endsWith(".json") ? "json" : path.endsWith(".md") ? "markdown" : "plaintext";
+  path.endsWith(".ts") ? "typescript" : path.endsWith(".js") ? "javascript" : path.endsWith(".py") ? "python" : path.endsWith(".json") ? "json" : path.endsWith(".md") ? "markdown" : "plaintext";
 
 let labLanguageReady = false;
 

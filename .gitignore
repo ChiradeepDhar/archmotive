@@ -9,3 +9,4 @@ tsconfig.tsbuildinfo
 .wrangler
 .private/
 supabase/.temp/
+public/runner/pyodide/

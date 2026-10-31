@@ -206,3 +206,34 @@ Tracks the findings in `ARCHMOTIVE_PRODUCTION_READINESS_AND_COST_ANALYSIS.md` (a
   Academy hub and a lesson. It found and fixed one real issue: a homepage label that screen
   readers ignored.
 - **Preserved:** routes, behaviour, learner data, and the homepage animation.
+
+### Stage 7: multilingual execution (TypeScript, JavaScript, Python)
+
+- **Runtime contract (`src/engine/kata/`):**
+  - language-neutral scenarios;
+  - one result shape with distinct statuses (passed, failed, compile error, timeout, platform
+    error);
+  - bounded output.
+  - TypeScript and JavaScript run in QuickJS in a worker. Python runs in self-hosted Pyodide in an
+    opaque-origin sandboxed frame. See `docs/EXECUTION.md`.
+- **Migration `0018_katas.sql`:** the exercise and module kind `kata`, and `kata:` workspace and
+  checkpoint keys.
+- **Content repository:** three katas, each with starters and references in all three languages,
+  visible and hidden scenarios, and an editorial:
+  - LRU cache;
+  - token bucket;
+  - parking allocation.
+
+  The publish gate (`tests/katas.test.ts`) runs every language. Hidden scenarios never reach
+  public output (registry test).
+- **App:**
+  - `/kata/:slug` with a language picker and one draft per language, synced as a `kata:` workspace;
+  - Practice lists the katas;
+  - a pass is a practice pass worth 20 XP, kept in progress and synced.
+- **Local headers:** the dev server and `vite preview` now apply `public/_headers` per path, the
+  way Cloudflare does. Before, preview gave every path the `/*` block, so the runner would have been
+  refused framing.
+- **Java and C++:** deferred, with the criteria for reconsidering them, in `docs/EXECUTION.md`.
+- **Owner:**
+  - apply 0018 before merging the content PR, or publishing katas is refused;
+  - after deploy, the smoke job checks the runner's headers on the live site.
