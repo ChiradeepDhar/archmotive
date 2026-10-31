@@ -8,7 +8,7 @@ capped grading pilot (stage 8), which runs only TypeScript and JavaScript katas 
 | Language | Where it runs | Isolation | Limits |
 |---|---|---|---|
 | TypeScript, JavaScript (drills, chapters, labs, katas) | QuickJS (WebAssembly) in a Web Worker | No host APIs: no network, storage, DOM or timers. The worker is replaced if it stops answering. | 3 s per run (interrupt handler), 32 MB memory, 20,000 characters of output |
-| Python (katas) | Pyodide 0.26.4 in a worker, inside a frame sandboxed with `allow-scripts` only | The frame's origin is opaque: no access to the site's cookies, storage, IndexedDB or session. The runner does nothing unless its origin is opaque. Network only to this site, for the Python files. | 3 s per run (the worker is terminated and replaced), 20,000 characters of output |
+| Python (katas) | Pyodide 0.26.4 in a worker, inside a frame sandboxed with `allow-scripts` only | The frame's origin is opaque: no access to the site's cookies, storage, IndexedDB or session. The runner does nothing unless its origin is opaque. Code and results travel over a private MessageChannel, never a wildcard message. Network only to this site, for the Python files. | 3 s per run (the worker is terminated and replaced), 20,000 characters of output |
 
 Pyodide is self-hosted under `/runner/pyodide/`, copied from the pinned npm package at build time
 (`vite.config.ts`, `pyodideRuntime`). It is never loaded from a CDN. It downloads once, about 10 MB,
