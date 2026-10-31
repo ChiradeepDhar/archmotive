@@ -24,6 +24,11 @@ Checks on the live site and production after each merge, newest first (2026).
 
 | Date | Release | Check | Result |
 |---|---|---|---|
+| 31 Oct | `cc75106`: stage 4 (#22), migration 0016 | Retention on production | Owner's dry run (`ops.run_retention(300, true)`) completed with every count 0: nothing is old enough yet. pg_cron is on and `archmotive-retention` is scheduled at 03:23 UTC daily (active). The first nightly run is still to come. |
+| 31 Oct | `cc75106` | Visitor analytics with the caps in `ops.limits` | `visits` returns 204 after 0016, so the collector reads the new limits. Signed out, Practice loads its catalog, with no console errors. |
+| 31 Oct | `2de234e`: usage watch (#29) | First production run (manual) | Completed at level OK; no alert issue opened. Runs nightly at 03:17 UTC. |
+| 31 Oct | `6c6cded`: stage 3 (#21), migration 0015 | Owner's check, signed in, plus a read-only query | An edit synced between two devices. Production showed 1 account, 0.03 MB counted, 3 first passes kept and the server sequence at 94. Signed out, the homepage still makes only the `visits` call. |
+| 31 Oct | Before 0015 | Backup on production (manual run, 10:47 UTC) | Dump, encryption, restore drill and verification row all succeeded. |
 | 31 Oct | `a626f0b`: stage 2 (#20), migration 0014 | Homepage, signed out, 8 s | One backend request, `functions/v1/visits` (204). No `rest/v1` and no `auth/v1/settings`; the baseline below had five requests. |
 | 31 Oct | `a626f0b` | `/system-design`, signed out | `visits` with page `/system-design` returns 204, so both migration 0014 and the new collector accept it. `auth/v1/settings` is called only when the sign-in dialog opens. |
 | 31 Oct | `a626f0b` | `functions.yml` | First CI deploy of `coach` and `visits`, with a token limited to Edge Functions (read-write) on this project. Docker Hub rate-limited the CLI's image pull; it bundled without Docker and both deploys succeeded. |
@@ -52,7 +57,7 @@ Checks on the live site and production after each merge, newest first (2026).
 | F05 | 30 s analytics heartbeat; retries after exhaustion | 2 | Merged | Heartbeat ~4 min with jitter; `429 {reason:"daily"}` pauses every tab until UTC midnight; throttling honours Retry-After (`tests/app/analytics-tracker.test.ts`) |
 | F06 | Analytics budget row contention | 2 (measure), later | Planned | |
 | F07 | Analytics misses Academy and lab routes | 2 | Deployed ✓ | Migration 0014 + collector: `/system-design`, `/lab/:lab` (`tests/db/analytics-routes.test.ts`); `visits` deployed by CI on 31 Oct and accepts `/system-design` |
-| F08 | Sync pulls every workspace body; 200-row limit | 3 | Local ✓ | Incremental pull by server sequence, pages of 100 until a short page, per-account watermark that only passes settled rows; `tests/app/sync.test.ts` (250 named checkpoints arrive; old limit was 200) |
+| F08 | Sync pulls every workspace body; 200-row limit | 3 | Deployed ✓ | Incremental pull by server sequence, pages of 100 until a short page, per-account watermark that only passes settled rows; `tests/app/sync.test.ts` (250 named checkpoints arrive; old limit was 200) |
 | F09 | Fixed retry schedule; role check every minute | 2 | Merged | Sync retries jittered ×0.5–1.5; role snapshot reused for 10 min (was every 60 s and on every focus) |
 | F10 | No account-wide storage budget | 3 | Local ✓ | `account_usage` maintained by triggers on every write; growth past `ops.limits.account_bytes` (8 MB) refused with SQLSTATE 53400; Settings shows usage; `tests/db/durable-state.test.ts` |
 | F11 | Browser verdicts treated as solves | 3 (durable state), 8 (verified attempts) | Partial | First passes recorded as `kind = 'practice'` in `user_problem_state`; server-verified attempts are stage 8 |
@@ -65,10 +70,10 @@ Checks on the live site and production after each merge, newest first (2026).
 | F18 | Broad catalog; academy cache by count, not bytes | 1, later | Partial | Per-account cap of 80 bodies; byte budget and catalog sharding still to do |
 | F19 | Outdated deployment docs | Each stage | Planned | |
 | F20 | `lab_submissions` grows without limit | 4 | Local ✓ | Payload expiry by verdict, compacted (not deleted) by `ops.run_retention`; `tests/db/retention.test.ts` |
-| F21 | Client-supplied ordering times | 3 | Local ✓ | `server_seq` / `server_received_at` set by trigger on every write (client values ignored); pruning orders by server sequence |
-| F22 | Pruning could erase solve evidence | 3 | Local ✓ | `user_problem_state` keeps the first pass; `reveal_solution` reads it; test prunes the passing run and the reveal is still free |
+| F21 | Client-supplied ordering times | 3 | Deployed ✓ | `server_seq` / `server_received_at` set by trigger on every write (client values ignored); pruning orders by server sequence |
+| F22 | Pruning could erase solve evidence | 3 | Merged | `user_problem_state` keeps the first pass; `reveal_solution` reads it; test prunes the passing run and the reveal is still free |
 | F23 | No customer read model | 5 | Local ✓ | Profiles backfilled without changing ids; `admin_customers` / `admin_customer` with keyset pages and an audit log; owner page `/admin/customers` |
-| F24 | Retention only runs on writes | 4 | Local ✓, Owner | One scheduled job with a run ledger, backup gate, batches and timeouts; schedule via pg_cron (owner enables) |
+| F24 | Retention only runs on writes | 4 | Deployed ✓ (scheduled) | One scheduled job with a run ledger, backup gate, batches and timeouts; schedule via pg_cron (owner enables) |
 
 ## Stage log
 
