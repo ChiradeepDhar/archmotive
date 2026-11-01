@@ -20,6 +20,7 @@ describe("lesson code highlighting", () => {
     expect(spans("ts", ts, "string")).toEqual(["`https://${host}`", "&quot;owner&quot;"]);
     expect(spans("ts", ts, "comment")).toEqual(["// &quot;not a string&quot;"]);
     expect(spans("ts", ts, "number")).toEqual(["5"]);
+    expect(spans("ts", "const N = 62n ** 7n; let x7 = 1;", "number")).toEqual(["62n", "7n", "1"]);
   });
 
   it("keeps Java highlighting and leaves unknown languages as plain text", () => {

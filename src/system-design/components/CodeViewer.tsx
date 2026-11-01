@@ -32,7 +32,7 @@ function Highlight({ text, language }: { text: string; language: string }) {
   const syntax = SYNTAX[ALIASES[language] ?? language];
   if (!syntax) return <>{text}</>;
   const keywords = new Set(syntax.keywords.map((k) => (syntax.caseless ? k.toLowerCase() : k)));
-  const pattern = new RegExp(`(${syntax.comment}|${syntax.string}|\\b(?:${syntax.keywords.join("|")})\\b|\\b\\d+\\b)`, syntax.caseless ? "gi" : "g");
+  const pattern = new RegExp(`(${syntax.comment}|${syntax.string}|\\b(?:${syntax.keywords.join("|")})\\b|\\b\\d+n?\\b)`, syntax.caseless ? "gi" : "g");
   return (
     <>
       {text.split(pattern).map((token, i) => {
@@ -42,7 +42,7 @@ function Highlight({ text, language }: { text: string; language: string }) {
             ? "sd-code-comment"
             : /^["'`]/.test(token)
               ? "sd-code-string"
-              : /^\d+$/.test(token)
+              : /^\d+n?$/.test(token)
                 ? "sd-code-number"
                 : keywords.has(word)
                   ? "sd-code-keyword"
