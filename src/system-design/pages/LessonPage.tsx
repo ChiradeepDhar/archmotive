@@ -1,4 +1,5 @@
 import {
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -16,6 +17,7 @@ import { lessonPath } from "../catalog";
 import { useAcademyContent, useLesson } from "../ContentProvider";
 import type { Lesson, LessonSummary } from "../types";
 import InterviewTheory from "../components/InterviewTheory";
+import { OneLiner, PartHeading, TakeawayBlocks, ThinkingBlocks } from "../components/LessonBlocks";
 import ProblemLearning from "../components/ProblemExperience";
 const ArchitectureCanvas = lazy(
   () => import("../components/ArchitectureCanvas"),
@@ -50,6 +52,8 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
   );
   const stage = lesson.stages?.[step];
   const done = !!get(id, "completedAt", 0);
+  // The numbered parts of a lesson in the Archmotive format, in reading order (empty for older lessons).
+  const parts = [...new Set(lesson.sections.flatMap((s) => (s.part ? [s.part] : [])))];
   const missing = lesson.prerequisites
     .map((slug) => lessons.find((l) => l.slug === slug))
     .filter(
@@ -168,17 +172,24 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
             ))}
           <nav aria-label="On this page">
             <span className="sd-section-label">IN THIS LESSON</span>
-            {lesson.sections.map((s) => (
-              <a
-                href={`#${s.id}`}
-                key={s.id}
-                onClick={() => {
-                  setMobile("read");
-                  setSidebar(false);
-                }}
-              >
-                {s.title}
-              </a>
+            {lesson.sections.map((s, i) => (
+              <Fragment key={s.id}>
+                {s.part && s.part !== lesson.sections[i - 1]?.part && (
+                  <span className="sd-toc-part">
+                    {parts.indexOf(s.part) + 1} · {s.part}
+                  </span>
+                )}
+                <a
+                  href={`#${s.id}`}
+                  className={s.part ? "is-in-part" : undefined}
+                  onClick={() => {
+                    setMobile("read");
+                    setSidebar(false);
+                  }}
+                >
+                  {s.title}
+                </a>
+              </Fragment>
             ))}
             {!!lesson.glossary?.length && (
               <a
@@ -243,13 +254,17 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
               ))}
             </div>
           )}
-          {lesson.sections.map((section) => (
+          {lesson.sections.map((section, i) => (
+            <Fragment key={section.id}>
+            {section.part && section.part !== lesson.sections[i - 1]?.part && (
+              <PartHeading number={parts.indexOf(section.part) + 1} total={parts.length} title={section.part} />
+            )}
             <section
               id={section.id}
-              key={section.id}
-              className="sd-article-section"
+              className={section.part ? "sd-article-section is-in-part" : "sd-article-section"}
             >
-              <h2>{section.title}</h2>
+              {section.part ? <h3>{section.title}</h3> : <h2>{section.title}</h2>}
+              {section.oneLiner && <OneLiner text={section.oneLiner} />}
               {section.paragraphs.map((p) => (
                 <p key={p}>{p}</p>
               ))}
@@ -260,6 +275,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
                   ))}
                 </ul>
               )}
+              <ThinkingBlocks section={section} />
               {section.callout && (
                 <aside className="sd-callout">
                   <strong>{section.callout.title}</strong>
@@ -308,7 +324,9 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
                   <JavaReference files={lesson.examples ?? []} />
                 </Suspense>
               )}
+              <TakeawayBlocks section={section} />
             </section>
+            </Fragment>
           ))}
           <InterviewTheory lesson={lesson} />
           {lesson.practice?.length ? <PractiseThis ids={lesson.practice} /> : null}

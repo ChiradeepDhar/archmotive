@@ -139,6 +139,27 @@ describe("independent course content client", () => {
     expect(present.filter((v) => v !== undefined)).toHaveLength(80);
     expect(await db.getContent("exercise-cache")).toEqual({ keep: true });
   });
+  it("accepts the Archmotive format's blocks and rejects malformed ones", () => {
+    const section = {
+      ...lessons[0].sections[0],
+      part: "Frame the problem",
+      oneLiner: "What it is and why it matters.",
+      notInScope: ["Editing destinations"],
+      yourMove: { prompt: "Which question matters most?", take: "Mutability." },
+      ladder: [
+        { level: "SDE1", answer: "A unique constraint.", breaks: "No retries." },
+        { level: "SDE3", answer: "Compare allocation schemes." },
+      ],
+      trap: "Checking before inserting.",
+      inProduction: "RFC 9110 caching rules.",
+      sayIt: "Keep writes simple.",
+      breakIt: ["ch1"],
+    };
+    expect(validLesson({ ...lessons[0], sections: [section] })).toBe(true);
+    expect(validLesson({ ...lessons[0], sections: [{ ...section, ladder: [{ level: "SDE4", answer: "x" }] }] })).toBe(false);
+    expect(validLesson({ ...lessons[0], sections: [{ ...section, yourMove: { prompt: "No take" } }] })).toBe(false);
+    expect(validLesson({ ...lessons[0], sections: [{ ...section, breakIt: "ch1" }] })).toBe(false);
+  });
   it("validates catalogs, graph imports and safe diagram formats", () => {
     expect(validCatalog(catalog)).toBe(true);
     expect(validLesson(lessons[0])).toBe(true);
