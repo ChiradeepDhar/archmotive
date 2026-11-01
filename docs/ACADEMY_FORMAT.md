@@ -72,13 +72,18 @@ The URL shortener is the reference. Before a case study ships:
 - written for a person, not a checklist: second person, short sentences, an everyday picture where it
   helps (the reference uses a coat check and a front desk), the spoken arithmetic, and what to do when
   stuck or short of time;
-- 12,000 words or more of explanation, not counting code;
+- 14,000 words or more of explanation, not counting code or figures;
 - a figure wherever a reader would otherwise have to imagine one: the two paths, each requirement, every
-  approach that is easier to see than to read, the failure drill and the final design. The reference has
-  22, with every architecture drawn as a designed system figure;
+  approach that is easier to see than to read, the failure drill, the trust zones, the rollout and the final
+  design. The reference has 26, with every architecture drawn as a designed system figure;
 - every deep dive answered three ways (SDE-1, SDE-2, SDE-3), each with what breaks;
 - numbers shown with their working, including the ones that decide the design;
 - a narrated failure, second by second;
+- the design-review layer a senior engineer would bring: the schema in SQL, the error contract, code for
+  every path with a race (fenced `code` blocks in `sql`, `typescript` or `http`, which the reader
+  highlights), a capacity plan, guarantees stated precisely, a threat model, a failure-mode table with
+  detection and recovery, a runbook, a test plan, alternatives considered, the rollout, what drives the
+  cost, and the open risks;
 - 10 or more sources that a reader can open and check.
 
 Write one idea per paragraph, start from a concrete scenario, show the arithmetic, and cut filler words.

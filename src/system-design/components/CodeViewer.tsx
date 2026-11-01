@@ -2,32 +2,57 @@ import { useEffect, useState } from "react";
 import { SignInRequiredError } from "../catalog";
 import { useAcademyContent } from "../ContentProvider";
 import type { CodeAsset } from "../types";
-function Highlight({ text }: { text: string }) {
-  const tokens = text.split(
-    /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\]|\\.)*"|\b(?:package|import|public|private|final|static|class|record|interface|sealed|permits|implements|new|return|if|else|for|try|catch|finally|throw|throws|synchronized|void|long|int|boolean|null|true|false)\b|\b\d+\b)/g,
-  );
+// A small highlighter for the languages lessons use: comments, strings, numbers and keywords.
+const SYNTAX: Record<string, { comment: string; string: string; keywords: string[]; caseless?: boolean }> = {
+  java: {
+    comment: String.raw`\/\*[\s\S]*?\*\/|\/\/[^\n]*`,
+    string: String.raw`"(?:[^"\\]|\\.)*"`,
+    keywords: "package import public private final static class record interface sealed permits implements new return if else for try catch finally throw throws synchronized void long int boolean null true false".split(" "),
+  },
+  typescript: {
+    comment: String.raw`\/\*[\s\S]*?\*\/|\/\/[^\n]*`,
+    string: String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|` + "`(?:[^`\\\\]|\\\\.)*`",
+    keywords: "const let var function return if else for while of in async await try catch finally throw new class export import from type interface extends implements private readonly public static void null undefined true false this continue break".split(" "),
+  },
+  sql: {
+    comment: String.raw`--[^\n]*`,
+    string: String.raw`'(?:[^']|'')*'`,
+    keywords: "create table index primary key references not null default check constraint insert into values on conflict do nothing returning select from where order by limit for update skip locked and or is set desc true false".split(" "),
+    caseless: true,
+  },
+  http: {
+    comment: String.raw`(?!)`,
+    string: String.raw`"(?:[^"\\]|\\.)*"`,
+    keywords: "GET POST PUT PATCH DELETE HTTP".split(" "),
+  },
+};
+const ALIASES: Record<string, string> = { ts: "typescript", js: "typescript", javascript: "typescript" };
+
+function Highlight({ text, language }: { text: string; language: string }) {
+  const syntax = SYNTAX[ALIASES[language] ?? language];
+  if (!syntax) return <>{text}</>;
+  const keywords = new Set(syntax.keywords.map((k) => (syntax.caseless ? k.toLowerCase() : k)));
+  const pattern = new RegExp(`(${syntax.comment}|${syntax.string}|\\b(?:${syntax.keywords.join("|")})\\b|\\b\\d+\\b)`, syntax.caseless ? "gi" : "g");
   return (
     <>
-      {tokens.map((token, i) => (
-        <span
-          key={i}
-          className={
-            token.startsWith("/")
-              ? "sd-code-comment"
-              : token.startsWith('"')
-                ? "sd-code-string"
-                : /^\d/.test(token)
-                  ? "sd-code-number"
-                  : /^(package|import|public|private|final|static|class|record|interface|sealed|permits|implements|new|return|if|else|for|try|catch|finally|throw|throws|synchronized|void|long|int|boolean|null|true|false)$/.test(
-                        token,
-                      )
-                    ? "sd-code-keyword"
-                    : undefined
-          }
-        >
-          {token}
-        </span>
-      ))}
+      {text.split(pattern).map((token, i) => {
+        const word = syntax.caseless ? token.toLowerCase() : token;
+        const className =
+          token && new RegExp(`^(?:${syntax.comment})$`).test(token)
+            ? "sd-code-comment"
+            : /^["'`]/.test(token)
+              ? "sd-code-string"
+              : /^\d+$/.test(token)
+                ? "sd-code-number"
+                : keywords.has(word)
+                  ? "sd-code-keyword"
+                  : undefined;
+        return (
+          <span key={i} className={className}>
+            {token}
+          </span>
+        );
+      })}
     </>
   );
 }
@@ -54,7 +79,9 @@ export function CodeBlock({
         <button onClick={copy}>{message || "Copy code"}</button>
       </div>
       <pre tabIndex={0}>
-        <code>{language === "java" ? <Highlight text={text} /> : text}</code>
+        <code>
+          <Highlight text={text} language={language} />
+        </code>
       </pre>
     </div>
   );
