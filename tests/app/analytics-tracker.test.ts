@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAUSE_KEY, PRESENCE_MS, installVisitorAnalytics } from '../../src/analytics/tracker';
+import { LAST_SENT_KEY, PAUSE_KEY, PRESENCE_MS, VIEW_GAP_MS, installVisitorAnalytics } from '../../src/analytics/tracker';
 
 let stop = () => {};
 let doc: EventTarget & { visibilityState: string };
@@ -102,6 +102,25 @@ describe('visitor tracking lifecycle', () => {
     expect(localStorage.getItem(PAUSE_KEY)).toBeNull();
     await vi.advanceTimersByTimeAsync(PRESENCE_MS * 1.1);
     expect(calls.length).toBeGreaterThan(1);
+  });
+  it('paces every tab of the browser together, so the collector never sees requests too close (no 429)', async () => {
+    install();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(1);
+    expect(Number(localStorage.getItem(LAST_SENT_KEY))).toBeGreaterThan(0);
+    // Another tab sends just before this tab's presence ping is due: this tab holds back.
+    await vi.advanceTimersByTimeAsync(PRESENCE_MS * 0.85);
+    localStorage.setItem(LAST_SENT_KEY, String(Date.now()));
+    await vi.advanceTimersByTimeAsync(PRESENCE_MS * 0.3);
+    expect(calls).toHaveLength(1);
+    // A view right after another tab's request waits out the one-second gap, then goes out once.
+    localStorage.setItem(LAST_SENT_KEY, String(Date.now()));
+    routeChanged({ location: { pathname: '/practice' } });
+    await vi.advanceTimersByTimeAsync(VIEW_GAP_MS - 200);
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ page: '/practice', view: true });
   });
   it('sends nothing when the visitor has a privacy signal or on a preview host', async () => {
     vi.stubGlobal('navigator', { onLine: true, doNotTrack: '1' });

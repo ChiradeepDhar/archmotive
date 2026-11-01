@@ -11,6 +11,14 @@ export const PAUSE_KEY = 'am.analytics.paused-until';
  * Below the owner report's five-minute "active now" window, jitter included, so a visible tab stays counted.
  */
 export const PRESENCE_MS = 4 * 60_000;
+/**
+ * When this browser last sent anything, shared by its tabs. The collector refuses a view within a
+ * second of the last one and a presence ping within 20 seconds of the last request (429, too fast),
+ * so tabs pace themselves together instead of tripping over each other.
+ */
+export const LAST_SENT_KEY = 'am.analytics.last-sent';
+/** A view waits until at least this long after this browser's last request. */
+export const VIEW_GAP_MS = 1_200;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export function privacySignal(nav: Pick<Navigator, 'doNotTrack'> & { globalPrivacyControl?: boolean }) {
@@ -60,6 +68,9 @@ export function installVisitorAnalytics(router: RouterSource) {
   const allowed = () => !privacySignal(navigator) && !analyticsOptedOut();
   const pausedUntil = () => { try { return Number(localStorage.getItem(PAUSE_KEY)) || 0; } catch { return 0; } };
   const pause = (ms: number) => { try { localStorage.setItem(PAUSE_KEY, String(Date.now() + ms)); } catch { /* the in-memory backoff still applies */ } backoffUntil = Date.now() + ms; };
+  const lastSentAnywhere = () => { try { return Math.max(lastSent, Number(localStorage.getItem(LAST_SENT_KEY)) || 0); } catch { return lastSent; } };
+  const markSent = () => { lastSent = Date.now(); try { localStorage.setItem(LAST_SENT_KEY, String(lastSent)); } catch { /* this tab still paces itself */ } };
+  let gapTimer = 0;
   const queueView = () => {
     const page = analyticsPage(path);
     pending = page && allowed() ? { event: crypto.randomUUID(), page } : null;
@@ -68,14 +79,22 @@ export function installVisitorAnalytics(router: RouterSource) {
     if (stopped || busy || document.visibilityState !== 'visible' || !navigator.onLine || !allowed() || Date.now() < backoffUntil || Date.now() < pausedUntil()) return;
     const page = analyticsPage(path);
     if (!page) return;
-    // Views go out as they happen; a presence ping only when the last request is old enough.
-    if (!pending && Date.now() - lastSent < PRESENCE_MS * 0.8) return;
+    // Views go out as they happen, a moment after any tab's last request; a presence ping only when
+    // no tab of this browser has sent anything for a while.
+    const since = Date.now() - lastSentAnywhere();
+    if (!pending && since < PRESENCE_MS * 0.8) return;
+    if (pending && since < VIEW_GAP_MS) {
+      window.clearTimeout(gapTimer);
+      gapTimer = window.setTimeout(() => void send(), VIEW_GAP_MS - since);
+      return;
+    }
     let visitor: string | null = null;
     try { visitor = browserId(localStorage, () => crypto.randomUUID()); } catch { return; }
     if (!visitor) return;
     const view = pending;
     const event = view?.event ?? crypto.randomUUID();
     busy = true;
+    markSent(); // claimed before the request, so another tab sees it at once
     controller = new AbortController();
     const timeout = window.setTimeout(() => controller?.abort(), 8000);
     try {
@@ -84,7 +103,6 @@ export function installVisitorAnalytics(router: RouterSource) {
         headers: { 'Content-Type': 'application/json', apikey: key },
         body: JSON.stringify({ visitor, event, page: view?.page ?? page, view: !!view }),
       });
-      lastSent = Date.now();
       if (response.ok && pending?.event === event) pending = null;
       if (response.status === 404 || response.status === 503) backoffUntil = Date.now() + PRESENCE_MS;
       if (response.status === 429) {
@@ -129,6 +147,7 @@ export function installVisitorAnalytics(router: RouterSource) {
     controller?.abort();
     unsubscribe();
     window.clearTimeout(timer);
+    window.clearTimeout(gapTimer);
     document.removeEventListener('visibilitychange', refresh);
     window.removeEventListener('online', refresh);
     window.removeEventListener(PRIVACY_EVENT, preferenceChanged);
