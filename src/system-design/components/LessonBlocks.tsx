@@ -1,11 +1,58 @@
 // The blocks of the Archmotive lesson format (docs/ACADEMY_FORMAT.md). Each is optional on a section;
 // a lesson without them renders exactly as before.
+import { createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useContent } from "@/app/ContentContext";
 import type { CatalogEntry } from "@/content";
-import type { Section } from "../types";
+import type { Diagram, Lesson, Section } from "../types";
 
+const MermaidDiagram = lazy(() => import("./MermaidDiagram"));
+const SystemFigure = lazy(() => import("./SystemFigure"));
 const LEVEL = { SDE1: "SDE-1", SDE2: "SDE-2", SDE3: "SDE-3" } as const;
+
+/** Every figure of a lesson in reading order, so each one is numbered "Fig. N" wherever it appears. */
+const FigureNumbers = createContext<Map<string, number>>(new Map());
+export function FigureNumbering({ lesson, children }: { lesson: Lesson; children: ReactNode }) {
+  const numbers = new Map<string, number>();
+  for (const s of lesson.sections)
+    for (const d of [s.diagram, ...(s.figures ?? []), ...(s.ladder ?? []).map((r) => r.figure)])
+      if (d && !numbers.has(d.id)) numbers.set(d.id, numbers.size + 1);
+  return <FigureNumbers.Provider value={numbers}>{children}</FigureNumbers.Provider>;
+}
+
+/** One numbered diagram. */
+export function Figure({ diagram }: { diagram: Diagram }) {
+  const n = useContext(FigureNumbers).get(diagram.id);
+  return (
+    <Suspense fallback={<p className="sd-figure-loading">Loading diagram…</p>}>
+      {diagram.system ? (
+        <SystemFigure diagram={{ ...diagram, system: diagram.system, title: n ? `Fig. ${n} · ${diagram.title}` : diagram.title }} />
+      ) : (
+        <MermaidDiagram diagram={n ? { ...diagram, title: `Fig. ${n} · ${diagram.title}` } : diagram} />
+      )}
+    </Suspense>
+  );
+}
+
+/** The interviewer's line at this point in the conversation. */
+export function Asks({ text }: { text: string }) {
+  return (
+    <div className="sd-asks">
+      <span className="sd-fblock-label">THE INTERVIEWER ASKS</span>
+      <p>“{text}”</p>
+    </div>
+  );
+}
+
+/** A marker of progress: what the reader can now do. */
+export function Checkpoint({ text }: { text: string }) {
+  return (
+    <div className="sd-fblock sd-checkpoint" role="note">
+      <span className="sd-fblock-label">✓ CHECKPOINT</span>
+      <p>{text}</p>
+    </div>
+  );
+}
 
 /** Before the section's text: what it is and why it matters. */
 export function OneLiner({ text }: { text: string }) {
@@ -50,9 +97,13 @@ export function ThinkingBlocks({ section }: { section: Section }) {
           {section.ladder.map((rung) => (
             <details key={rung.level} className={`sd-rung is-${rung.level.toLowerCase()}`}>
               <summary>
-                <b>{LEVEL[rung.level]}</b> answer
+                <b>{LEVEL[rung.level]}</b> {rung.title ? <span>· {rung.title}</span> : "answer"}
               </summary>
-              <p>{rung.answer}</p>
+              <p className={rung.detail ? "sd-rung-lead" : undefined}>{rung.answer}</p>
+              {rung.detail?.map((p) => (
+                <p key={p}>{p}</p>
+              ))}
+              {rung.figure && <Figure diagram={rung.figure} />}
               {rung.breaks && (
                 <p className="sd-rung-breaks">
                   <strong>Where it stops being enough: </strong>

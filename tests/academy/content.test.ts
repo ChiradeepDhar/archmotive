@@ -160,6 +160,28 @@ describe("independent course content client", () => {
     expect(validLesson({ ...lessons[0], sections: [{ ...section, yourMove: { prompt: "No take" } }] })).toBe(false);
     expect(validLesson({ ...lessons[0], sections: [{ ...section, breakIt: "ch1" }] })).toBe(false);
   });
+  it("accepts designed system figures and the interview blocks, and rejects malformed figures", () => {
+    const system = {
+      width: 600,
+      height: 200,
+      nodes: [
+        { id: "visitor", label: "Visitor", kind: "user", x: 100, y: 100 },
+        { id: "resolver", label: "Resolver", kind: "service", x: 400, y: 100, sub: "local cache" },
+      ],
+      edges: [{ from: "visitor", to: "resolver", label: "GET /code", step: 1, style: "read" }],
+      groups: [{ label: "Read path", x: 10, y: 10, w: 580, h: 180, tone: "read" }],
+    };
+    const figure = { id: "two-paths", title: "Two paths", caption: "Read and write.", system };
+    const lessonWith = (f: object, extra: object = {}) => ({
+      ...lessons[0],
+      sections: [{ ...lessons[0].sections[0], figures: [f], asks: "Design a URL shortener.", checkpoint: "You can frame it.", ...extra }],
+    });
+    expect(validLesson(lessonWith(figure))).toBe(true);
+    expect(validLesson(lessonWith({ ...figure, system: { ...system, edges: [{ from: "visitor", to: "nowhere" }] } }))).toBe(false);
+    expect(validLesson(lessonWith({ ...figure, system: { ...system, nodes: [{ ...system.nodes[0], kind: "spaceship" }, system.nodes[1]] } }))).toBe(false);
+    expect(validLesson(lessonWith({ ...figure, source: "flowchart LR\n A-->B" }))).toBe(false);
+    expect(validLesson(lessonWith(figure, { asks: 42 }))).toBe(false);
+  });
   it("validates catalogs, graph imports and safe diagram formats", () => {
     expect(validCatalog(catalog)).toBe(true);
     expect(validLesson(lessons[0])).toBe(true);

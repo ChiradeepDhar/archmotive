@@ -135,6 +135,75 @@ export function validCatalog(value: unknown): value is AcademyCatalog {
     return false;
   return true;
 }
+/** A Mermaid diagram of an allowed kind, without init directives (they could restyle or inject behaviour). */
+function validDiagram(d: unknown): boolean {
+  return (
+    record(d) &&
+    string(d.id, 80) &&
+    string(d.title, 200) &&
+    string(d.caption, 2000) &&
+    (d.system !== undefined
+      ? d.source === undefined && validSystemFigure(d.system)
+      : string(d.source, 30000) &&
+        /^(sequenceDiagram|classDiagram|erDiagram|stateDiagram-v2|flowchart)\b/.test(d.source.trim()) &&
+        !d.source.includes("%%{"))
+  );
+}
+const FIGURE_KINDS = ["user", "client", "edge", "service", "worker", "database", "cache", "queue", "store", "external", "observer"];
+const PATH_STYLES = ["write", "read", "async", "fail", "plain"];
+const GROUP_TONES = ["write", "read", "async", "data", "plain"];
+const coordinate = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+/** A designed figure: bounded size, unique node ids, and edges that only join existing nodes. */
+function validSystemFigure(f: unknown): boolean {
+  if (!record(f) || !coordinate(f.width, 1600) || !coordinate(f.height, 1600) || !Array.isArray(f.nodes) || !Array.isArray(f.edges))
+    return false;
+  const w = f.width as number;
+  const h = f.height as number;
+  const ids = new Set<string>();
+  for (const n of f.nodes) {
+    if (
+      !record(n) ||
+      !string(n.id, 40) ||
+      !SLUG.test(n.id) ||
+      ids.has(n.id) ||
+      !string(n.label, 48) ||
+      (n.sub !== undefined && !string(n.sub, 48)) ||
+      !FIGURE_KINDS.includes(String(n.kind)) ||
+      !coordinate(n.x, w) ||
+      !coordinate(n.y, h)
+    )
+      return false;
+    ids.add(n.id);
+  }
+  return (
+    f.nodes.length > 0 &&
+    f.nodes.length <= 30 &&
+    f.edges.length <= 60 &&
+    f.edges.every(
+      (e) =>
+        record(e) &&
+        ids.has(String(e.from)) &&
+        ids.has(String(e.to)) &&
+        (e.label === undefined || string(e.label, 40)) &&
+        (e.step === undefined || (Number.isInteger(e.step) && Number(e.step) >= 1 && Number(e.step) <= 40)) &&
+        (e.style === undefined || PATH_STYLES.includes(String(e.style))) &&
+        (e.bend === undefined || (typeof e.bend === "number" && Math.abs(e.bend) <= 300)),
+    ) &&
+    (f.groups === undefined ||
+      (Array.isArray(f.groups) &&
+        f.groups.length <= 10 &&
+        f.groups.every(
+          (g) =>
+            record(g) &&
+            string(g.label, 40) &&
+            coordinate(g.x, w) &&
+            coordinate(g.y, h) &&
+            coordinate(g.w, w) &&
+            coordinate(g.h, h) &&
+            (g.tone === undefined || GROUP_TONES.includes(String(g.tone))),
+        )))
+  );
+}
 export function validLesson(value: unknown): value is Lesson {
   if (
     record(value) &&
@@ -168,6 +237,8 @@ export function validLesson(value: unknown): value is Lesson {
             string(s.callout.text))) &&
         (s.part === undefined || string(s.part, 80)) &&
         (s.oneLiner === undefined || string(s.oneLiner, 600)) &&
+        (s.asks === undefined || string(s.asks, 600)) &&
+        (s.checkpoint === undefined || string(s.checkpoint, 600)) &&
         (s.notInScope === undefined || strings(s.notInScope, 12, 400)) &&
         (s.yourMove === undefined ||
           (record(s.yourMove) && string(s.yourMove.prompt, 800) && string(s.yourMove.take, 3000))) &&
@@ -179,6 +250,9 @@ export function validLesson(value: unknown): value is Lesson {
                 record(r) &&
                 ["SDE1", "SDE2", "SDE3"].includes(String(r.level)) &&
                 string(r.answer, 3000) &&
+                (r.title === undefined || string(r.title, 160)) &&
+                (r.detail === undefined || strings(r.detail, 12, 3000)) &&
+                (r.figure === undefined || validDiagram(r.figure)) &&
                 (r.breaks === undefined || string(r.breaks, 1000)),
             ))) &&
         (s.trap === undefined || string(s.trap, 1500)) &&
@@ -195,16 +269,9 @@ export function validLesson(value: unknown): value is Lesson {
             Array.isArray(s.table.rows) &&
             s.table.rows.length <= 100 &&
             s.table.rows.every((row) => strings(row, 15, 2000)))) &&
-        (!s.diagram ||
-          (record(s.diagram) &&
-            string(s.diagram.id, 80) &&
-            string(s.diagram.title, 200) &&
-            string(s.diagram.caption, 2000) &&
-            string(s.diagram.source, 30000) &&
-            /^(sequenceDiagram|classDiagram|erDiagram|stateDiagram-v2|flowchart)\b/.test(
-              s.diagram.source.trim(),
-            ) &&
-            !s.diagram.source.includes("%%{"))),
+        (!s.diagram || validDiagram(s.diagram)) &&
+        (s.figures === undefined ||
+          (Array.isArray(s.figures) && s.figures.length <= 12 && s.figures.every(validDiagram))),
     )
   )
     return false;
