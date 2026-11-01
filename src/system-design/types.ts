@@ -59,6 +59,25 @@ export interface Section {
   diagram?: Diagram;
   table?: { headers: string[]; rows: string[][] };
   code?: { language: string; text: string };
+  // The Archmotive lesson format. Every field is optional, so older lessons render unchanged.
+  /** The numbered part this section belongs to ("Frame the problem"); consecutive sections share its heading. */
+  part?: string;
+  /** What it is and why it matters, in a sentence or two, before anything else. */
+  oneLiner?: string;
+  /** What this design deliberately leaves out. */
+  notInScope?: string[];
+  /** A question to think about before reading on, and our answer, shown on request. */
+  yourMove?: { prompt: string; take: string };
+  /** The same question answered at each level, each with where that answer stops being enough. */
+  ladder?: { level: EngineeringLevel; answer: string; breaks?: string }[];
+  /** Where candidates slip. */
+  trap?: string;
+  /** How real systems handle it. */
+  inProduction?: string;
+  /** One or two sentences to say out loud in the interview. */
+  sayIt?: string;
+  /** Practice exercises that recreate this failure in code. */
+  breakIt?: string[];
 }
 export interface KnowledgeCheck {
   id: string;

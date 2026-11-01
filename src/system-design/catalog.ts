@@ -166,6 +166,25 @@ export function validLesson(value: unknown): value is Lesson {
           (record(s.callout) &&
             string(s.callout.title, 200) &&
             string(s.callout.text))) &&
+        (s.part === undefined || string(s.part, 80)) &&
+        (s.oneLiner === undefined || string(s.oneLiner, 600)) &&
+        (s.notInScope === undefined || strings(s.notInScope, 12, 400)) &&
+        (s.yourMove === undefined ||
+          (record(s.yourMove) && string(s.yourMove.prompt, 800) && string(s.yourMove.take, 3000))) &&
+        (s.ladder === undefined ||
+          (Array.isArray(s.ladder) &&
+            s.ladder.length <= 3 &&
+            s.ladder.every(
+              (r) =>
+                record(r) &&
+                ["SDE1", "SDE2", "SDE3"].includes(String(r.level)) &&
+                string(r.answer, 3000) &&
+                (r.breaks === undefined || string(r.breaks, 1000)),
+            ))) &&
+        (s.trap === undefined || string(s.trap, 1500)) &&
+        (s.inProduction === undefined || string(s.inProduction, 1500)) &&
+        (s.sayIt === undefined || string(s.sayIt, 1000)) &&
+        (s.breakIt === undefined || strings(s.breakIt, 6, 80)) &&
         (!s.code ||
           (record(s.code) &&
             string(s.code.language, 30) &&

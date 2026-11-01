@@ -4,6 +4,7 @@ import { useAcademy } from "../state";
 import { problemMatches, problemProgressId } from "../pilot-model";
 import { lessonPath } from "../catalog";
 import type { DesignProblem } from "../types";
+import { CourseFaq, CourseIntro } from "../components/CourseIntro";
 export function ProblemCard({
   problem: p,
   list = false,
@@ -133,19 +134,16 @@ export default function ProblemLibrary({ area }: { area: string }) {
     );
   return (
     <div className="sd-library">
-      <header className="sd-studio-header">
-        <span className="sd-section-label">THE QUESTION LIBRARY</span>
-        <h1>
-          {area === "lld" ? "Model the objects." : "Reason about systems."}
-          <br />
-          <em>Defend every decision.</em>
-        </h1>
+      <CourseIntro catalog={catalog!} track={area === "lld" ? "LLD" : "HLD"} />
+      <header className="sd-library-heading" id="problem-library">
+        <span className="sd-section-label">THE PROBLEM LIBRARY</span>
+        <h2>
+          {area === "lld" ? "Model the objects." : "Reason about systems."} <em>Defend every decision.</em>
+        </h2>
         <p>
-          {problems.length} system design problems, from foundational models to
-          distributed systems.{" "}
-          {problems.filter((p) => p.status === "reference").length} detailed
-          references are ready to explore. Bookmark upcoming topics and build
-          the foundations as you go.
+          {problems.length} problems, from foundational models to distributed systems.{" "}
+          {problems.filter((p) => p.status === "reference").length} have a complete walkthrough today; the rest say
+          Coming soon. Bookmark them and they will be waiting.
         </p>
       </header>
       <details className="sd-library-collections">
@@ -307,6 +305,7 @@ export default function ProblemLibrary({ area }: { area: string }) {
           </button>
         </nav>
       )}
+      <CourseFaq track={area === "lld" ? "LLD" : "HLD"} />
     </div>
   );
 }
