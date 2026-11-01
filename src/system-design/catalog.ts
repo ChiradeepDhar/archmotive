@@ -88,6 +88,7 @@ export function validCatalog(value: unknown): value is AcademyCatalog {
           (record(l.preview) &&
             string(l.preview.title, 300) &&
             strings(l.preview.paragraphs, 4, 2000))) &&
+        (l.outline === undefined || strings(l.outline, 100, 240)) &&
         Number.isInteger(l.questionCount) &&
         Number(l.questionCount) >= 0 &&
         Number.isInteger(l.wordCount) &&

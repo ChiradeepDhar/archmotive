@@ -164,7 +164,7 @@ function PracticeInner() {
             <option value="all">All</option>
             <option value="open">To do</option>
             <option value="completed">Completed</option>
-            <option value="locked">Not unlocked yet</option>
+            <option value="locked">Opens after a chapter</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
@@ -199,22 +199,23 @@ function PracticeInner() {
               const completed = done(e);
               const needs = e.prerequisite ? entry(`ch${e.prerequisite}`) : undefined;
               return (
-                <tr key={e.id} className={cx("align-top", (!unlocked || locked) && "am-library-locked", !unlocked && "text-muted", completed && "am-library-completed")}>
+                // The padlock means Premium only. A free problem that waits for its chapter says so in words.
+                <tr key={e.id} className={cx("align-top", locked ? "am-library-premium" : !unlocked && "am-library-locked text-muted", completed && "am-library-completed")}>
                   <td className="px-3 py-2.5">
                     <span className="inline-flex items-center gap-1.5 text-xs">
                       <StatusIcon status={completed ? "passed" : "idle"} />
-                      <span className="sr-only">{completed ? "Completed" : locked ? "Premium" : unlocked ? "To do" : "Locked"}</span>
-                      {(!unlocked || locked) && <span aria-hidden="true">🔒</span>}
+                      <span className="sr-only">{completed ? "Completed" : locked ? "Premium" : unlocked ? "To do" : "Opens after an earlier chapter"}</span>
+                      {locked && <span aria-hidden="true">🔒</span>}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
-                    <Link to={href(e)} className={cx("font-medium hover:underline", unlocked ? "text-ink" : "text-muted")}>
+                    <Link to={href(e)} className={cx("font-medium hover:underline", unlocked || locked ? "text-ink" : "text-muted")}>
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
                     {e.kind === "lab" && <Badge className="ml-2">Repository lab</Badge>}
                     {e.premium ? <Badge tone="accent" className="ml-2">Premium</Badge> : !hasPremium && <Badge tone="ok" className="ml-2">Free</Badge>}
                     {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
-                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked || locked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked || locked ? e.summary : `Opens after Chapter ${e.prerequisite}${needs ? `: ${needs.title}` : ""}.`}</p>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1">

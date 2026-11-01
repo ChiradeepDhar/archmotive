@@ -81,6 +81,7 @@ describe("accessibility (axe-core)", () => {
     const gate = h(ContentGate, { entry, label: "Drill", back: { to: "/practice", text: "Back" }, error: new ContentUnavailableError(message, reason), retry: () => {} });
     expect(await check("/m/vip", gate)).toEqual([]);
     expect(container.textContent).toContain(text);
-    expect(!!container.querySelector('a[href="/premium"]')).toBe(reason === "locked");
+    // A Premium problem points to the plans whether the visitor needs to sign in or to unlock it.
+    expect(!!container.querySelector('a[href="/premium"]')).toBe(reason !== "limit");
   });
 });

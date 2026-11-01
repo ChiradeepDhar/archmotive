@@ -132,6 +132,8 @@ export type LessonSummary = Pick<
   wordCount: number;
   /** The opening of the first section, readable without signing in. */
   preview?: LessonPreview;
+  /** Section titles, public so a locked lesson can show what it covers. */
+  outline?: string[];
 };
 export interface LessonPreview {
   title: string;

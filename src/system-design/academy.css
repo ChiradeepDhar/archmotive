@@ -2293,3 +2293,69 @@
   color: var(--am-muted);
   font-size: 11px;
 }
+/* A locked lesson: its real outline, each section's text as frosted placeholder lines fading into
+   what opens it. The lesson's text itself only reaches learners who may read it. */
+.sd-glimpse {
+  margin-top: 40px;
+}
+.sd-glimpse-outline {
+  display: grid;
+  gap: 24px;
+  margin-top: 16px;
+  max-height: 560px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+}
+.sd-glimpse-outline h3 {
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.3px;
+  color: var(--am-ink);
+}
+.sd-glimpse-lines {
+  margin-top: 6px;
+  filter: blur(4px);
+  opacity: 0.85;
+  user-select: none;
+}
+.sd-glimpse-lines i {
+  display: block;
+  height: 9px;
+  margin-top: 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--am-ink) 18%, transparent);
+}
+.sd-glimpse-gate {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin-top: -170px;
+}
+.sd-glimpse-gate .am-unlock {
+  width: min(100%, 560px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 24px 60px -30px color-mix(in srgb, var(--am-ink) 60%, transparent);
+}
+.sd-glimpse-gate .am-unlock h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.sd-glimpse-gate .am-unlock ul {
+  padding-left: 0;
+  list-style: none;
+  color: var(--am-ink);
+}
+.sd-glimpse-gate .am-unlock-cta {
+  border: 0;
+  cursor: pointer;
+}
+.sd-problem-card .sd-premium-badge {
+  margin: 0 0 0 8px;
+}
+@media (max-width: 640px) {
+  .sd-glimpse-gate {
+    margin-top: -110px;
+  }
+}

@@ -602,6 +602,7 @@ function PractiseThis({ ids }: { ids?: string[] }) {
  */
 function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premium?: boolean }) {
   const { openSignIn } = useApp();
+  const rest = (entry.outline ?? []).filter((t) => t !== entry.preview?.title);
   return (
     <div className="sd-lesson-page">
       <div className="sd-breadcrumb">
@@ -636,36 +637,74 @@ function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premi
             ))}
           </section>
         )}
-        {premium ? (
-          <section className="am-unlock" aria-labelledby="lesson-unlock">
-            <h2 id="lesson-unlock">Unlock this case study with Premium</h2>
-            <ul>
-              {PREMIUM_INCLUDES.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
-            <Link to="/premium" className="am-unlock-cta">
-              See Premium plans
-            </Link>
-            <p className="am-unlock-note">
-              One-time passes from {inr(PLANS[0].rupees)}. No auto-renewal. The foundations and the free case
-              studies stay open to you either way.
-            </p>
-          </section>
-        ) : (
-          <aside className="sd-callout" role="note">
-            <strong>{entry.access === "premium" ? "A Premium case study." : "Keep reading with a free account."}</strong>
-            <p>
-              The full lesson
-              {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
-              {entry.java ? ", the Java reference code" : ""} and your notes and progress are
-              available once you sign in{entry.access === "premium" ? " with Premium" : ""}.
-            </p>
-            <button className="sd-button" onClick={() => openSignIn("lesson")}>
-              Sign in to read the full lesson
-            </button>
-          </aside>
-        )}
+        {/* The rest of the lesson as a frosted glimpse: real section titles (public in the catalog),
+            placeholder lines for the text, which only reaches learners who may read it. */}
+        <section className="sd-glimpse" aria-labelledby="lesson-outline">
+          <span id="lesson-outline" className="sd-section-label">
+            {rest.length ? `${rest.length + 1} SECTIONS` : "THE FULL LESSON"}
+            {entry.questionCount ? ` · ${entry.questionCount} INTERVIEW QUESTIONS` : ""}
+            {entry.java ? " · JAVA REFERENCE" : ""}
+          </span>
+          <ol className="sd-glimpse-outline">
+            {(rest.length ? rest : ["", "", ""]).slice(0, 8).map((title, i) => (
+              <li key={`${i}-${title}`}>
+                {title && <h3>{title}</h3>}
+                <div className="sd-glimpse-lines" aria-hidden="true">
+                  <i style={{ width: `${[92, 78, 86, 70][i % 4]}%` }} />
+                  <i style={{ width: `${[64, 88, 58, 81][i % 4]}%` }} />
+                  <i style={{ width: `${[48, 55, 72, 40][i % 4]}%` }} />
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="sd-glimpse-gate">
+            {premium ? (
+              <section className="am-unlock" aria-labelledby="lesson-unlock">
+                <h2 id="lesson-unlock">
+                  <span aria-hidden="true">🔒 </span>Unlock this case study with Premium
+                </h2>
+                <ul>
+                  {PREMIUM_INCLUDES.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+                <Link to="/premium" className="am-unlock-cta">
+                  See Premium plans
+                </Link>
+                <p className="am-unlock-note">
+                  One-time passes from {inr(PLANS[0].rupees)}. No auto-renewal. The foundations and the free case
+                  studies stay open to you either way.
+                </p>
+              </section>
+            ) : (
+              <section className="am-unlock" role="note" aria-labelledby="lesson-signin">
+                <h2 id="lesson-signin">
+                  {entry.access === "premium" ? (
+                    <>
+                      <span aria-hidden="true">🔒 </span>A Premium case study
+                    </>
+                  ) : (
+                    "Keep reading with a free account"
+                  )}
+                </h2>
+                <p className="mt-2 text-sm">
+                  The full lesson
+                  {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
+                  {entry.java ? ", the Java reference code" : ""} and your notes and progress open once you sign in
+                  {entry.access === "premium" ? " with Premium" : ""}.
+                </p>
+                <button className="am-unlock-cta" onClick={() => openSignIn("lesson")}>
+                  Sign in to read the full lesson
+                </button>
+                {entry.access === "premium" && (
+                  <Link to="/premium" className="am-premium-secondary ml-4">
+                    See Premium plans →
+                  </Link>
+                )}
+              </section>
+            )}
+          </div>
+        </section>
       </article>
     </div>
   );

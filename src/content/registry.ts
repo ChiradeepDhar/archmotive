@@ -1,6 +1,7 @@
 // The content registry client. Exercises are fetched when opened and cached by revision; kits are
 // cached by hash and verified against it. Both are immutable, so a cached copy never goes stale,
 // reopening costs nothing, and anything opened once works offline.
+import { PREVIEW_FREE_PLAN } from "@/app/preview";
 import { supabase } from "@/app/supabase";
 import { db } from "@/app/store";
 import { JUDGE_API_VERSION } from "@/engine/judge-runtime";
@@ -204,6 +205,8 @@ export function fileContent(load: () => Promise<RegistryFile>, name = "local", c
     },
     async exercise(id, revision) {
       const e = (await get()).exercises.find((x) => x.id === id);
+      // Previewing the free plan locally: Premium bodies are refused, as the database refuses them.
+      if (PREVIEW_FREE_PLAN && e?.premium) return null;
       return e && revision === 1 ? { id, revision, kitHash: e.kitHash, body: e.body, scenarioSource: e.scenarioSource } : null;
     },
     async module(hash) {

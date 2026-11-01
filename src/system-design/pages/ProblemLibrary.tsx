@@ -44,8 +44,8 @@ export function ProblemCard({
             : p.status === "lesson"
               ? "Lesson available"
               : "Coming soon"}
-          {lesson?.access === "premium" && " · Premium"}
         </small>
+        {lesson?.access === "premium" && <span className="sd-premium-badge">🔒 Premium</span>}
         <h3>
           <Link to={`/system-design/problems/${p.id}`}>{p.title}</Link>
         </h3>
