@@ -135,6 +135,18 @@ export function validCatalog(value: unknown): value is AcademyCatalog {
     return false;
   return true;
 }
+/** A Mermaid diagram of an allowed kind, without init directives (they could restyle or inject behaviour). */
+function validDiagram(d: unknown): boolean {
+  return (
+    record(d) &&
+    string(d.id, 80) &&
+    string(d.title, 200) &&
+    string(d.caption, 2000) &&
+    string(d.source, 30000) &&
+    /^(sequenceDiagram|classDiagram|erDiagram|stateDiagram-v2|flowchart)\b/.test(d.source.trim()) &&
+    !d.source.includes("%%{")
+  );
+}
 export function validLesson(value: unknown): value is Lesson {
   if (
     record(value) &&
@@ -179,6 +191,9 @@ export function validLesson(value: unknown): value is Lesson {
                 record(r) &&
                 ["SDE1", "SDE2", "SDE3"].includes(String(r.level)) &&
                 string(r.answer, 3000) &&
+                (r.title === undefined || string(r.title, 160)) &&
+                (r.detail === undefined || strings(r.detail, 12, 3000)) &&
+                (r.figure === undefined || validDiagram(r.figure)) &&
                 (r.breaks === undefined || string(r.breaks, 1000)),
             ))) &&
         (s.trap === undefined || string(s.trap, 1500)) &&
@@ -195,16 +210,9 @@ export function validLesson(value: unknown): value is Lesson {
             Array.isArray(s.table.rows) &&
             s.table.rows.length <= 100 &&
             s.table.rows.every((row) => strings(row, 15, 2000)))) &&
-        (!s.diagram ||
-          (record(s.diagram) &&
-            string(s.diagram.id, 80) &&
-            string(s.diagram.title, 200) &&
-            string(s.diagram.caption, 2000) &&
-            string(s.diagram.source, 30000) &&
-            /^(sequenceDiagram|classDiagram|erDiagram|stateDiagram-v2|flowchart)\b/.test(
-              s.diagram.source.trim(),
-            ) &&
-            !s.diagram.source.includes("%%{"))),
+        (!s.diagram || validDiagram(s.diagram)) &&
+        (s.figures === undefined ||
+          (Array.isArray(s.figures) && s.figures.length <= 12 && s.figures.every(validDiagram))),
     )
   )
     return false;

@@ -68,8 +68,13 @@ export interface Section {
   notInScope?: string[];
   /** A question to think about before reading on, and our answer, shown on request. */
   yourMove?: { prompt: string; take: string };
-  /** The same question answered at each level, each with where that answer stops being enough. */
-  ladder?: { level: EngineeringLevel; answer: string; breaks?: string }[];
+  /**
+   * The same question answered at each level, each with where that answer stops being enough. A rung
+   * can be a full approach: a title, explanation paragraphs and its own figure.
+   */
+  ladder?: { level: EngineeringLevel; title?: string; answer: string; detail?: string[]; figure?: Diagram; breaks?: string }[];
+  /** Numbered figures shown after the section text, in order. */
+  figures?: Diagram[];
   /** Where candidates slip. */
   trap?: string;
   /** How real systems handle it. */

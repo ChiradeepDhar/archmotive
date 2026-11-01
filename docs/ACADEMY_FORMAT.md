@@ -46,6 +46,29 @@ All optional, on any section, rendered in this order.
 | `sayIt` | Say it like this | One or two sentences a learner can say out loud in the interview |
 | `breakIt` | Break it yourself | Practice exercise ids (`ch1`, `drill:…`, `lab:…`) that recreate the failure in code |
 
+## Figures and full approaches
+
+- `figures`: any number of Mermaid diagrams on a section (flowchart, sequenceDiagram, erDiagram,
+  stateDiagram-v2, classDiagram; no `%%{` directives). They are numbered "Fig. N" through the lesson and
+  drawn as the reader scrolls to them. Ids are unique within a lesson.
+- A ladder rung can be a full approach: `title`, the lead `answer`, `detail` paragraphs and its own
+  `figure`, then `breaks`.
+
+## The depth bar for a case study
+
+The URL shortener is the reference. Before a case study ships:
+
+- about 8,000 words or more of explanation, not counting code;
+- a figure wherever a reader would otherwise have to imagine one: the two paths, each requirement, every
+  approach that is easier to see than to read, the failure drill and the final design (the reference has 20);
+- every deep dive answered three ways (SDE-1, SDE-2, SDE-3), each with what breaks;
+- numbers shown with their working, including the ones that decide the design;
+- a narrated failure, second by second;
+- 10 or more sources that a reader can open and check.
+
+Write one idea per paragraph, start from a concrete scenario, show the arithmetic, and cut filler words.
+Read it aloud: if a paragraph sounds like a checklist, it is not explaining yet.
+
 ## Rules
 
 - Original wording only. Prompts, examples and explanations are written for Archmotive.

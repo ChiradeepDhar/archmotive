@@ -2746,3 +2746,22 @@ nav a.is-in-part {
 .sd-fblock + p {
   margin-top: 16px;
 }
+.sd-rung summary span {
+  color: var(--am-muted);
+  font-weight: 450;
+}
+.sd-rung-lead {
+  font-weight: 550;
+  color: var(--am-ink);
+}
+.sd-rung .sd-mermaid {
+  margin-top: 14px;
+}
+.sd-figure-loading {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--am-muted);
+}
+.sd-article-section .sd-mermaid + .sd-mermaid {
+  margin-top: 22px;
+}

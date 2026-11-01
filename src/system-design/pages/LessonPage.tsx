@@ -17,12 +17,11 @@ import { lessonPath } from "../catalog";
 import { useAcademyContent, useLesson } from "../ContentProvider";
 import type { Lesson, LessonSummary } from "../types";
 import InterviewTheory from "../components/InterviewTheory";
-import { OneLiner, PartHeading, TakeawayBlocks, ThinkingBlocks } from "../components/LessonBlocks";
+import { Figure, FigureNumbering, OneLiner, PartHeading, TakeawayBlocks, ThinkingBlocks } from "../components/LessonBlocks";
 import ProblemLearning from "../components/ProblemExperience";
 const ArchitectureCanvas = lazy(
   () => import("../components/ArchitectureCanvas"),
 );
-const MermaidDiagram = lazy(() => import("../components/MermaidDiagram"));
 const JavaReference = lazy(() => import("../components/CodeViewer"));
 const CodeBlock = lazy(() =>
   import("../components/CodeViewer").then((m) => ({ default: m.CodeBlock })),
@@ -224,6 +223,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
             </a>
           </nav>
         </aside>
+        <FigureNumbering lesson={lesson}>
         <article className="sd-lesson-body">
           <section className="sd-outcomes">
             <span className="sd-section-label">
@@ -275,6 +275,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
                   ))}
                 </ul>
               )}
+              {section.figures?.map((d) => <Figure key={d.id} diagram={d} />)}
               <ThinkingBlocks section={section} />
               {section.callout && (
                 <aside className="sd-callout">
@@ -309,11 +310,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
                   </table>
                 </div>
               )}
-              {section.diagram && (
-                <Suspense fallback={<LoadingDiagram />}>
-                  <MermaidDiagram diagram={section.diagram} />
-                </Suspense>
-              )}
+              {section.diagram && <Figure diagram={section.diagram} />}
               {section.code && (
                 <Suspense fallback={<LoadingDiagram />}>
                   <CodeBlock {...section.code} />
@@ -400,6 +397,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
             )}
           </section>
         </article>
+        </FigureNumbering>
         <aside className="sd-explorer" aria-label="Interactive learning tools">
           <div className="sd-explorer-inner">
             <label className="sd-explorer-resize">
