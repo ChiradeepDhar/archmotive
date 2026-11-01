@@ -43,9 +43,15 @@ describe("browsers read published content only", () => {
     expect(ids(r.rows)).toEqual(["ch1", "drill:vip"]);
   });
 
-  it.each(["anon", "authenticated"] as const)("%s reads free content, not premium or draft content", async (role) => {
-    const r = await as(role, role === "anon" ? null : A, () => db.query<{ exercise_id: string }>(`select exercise_id from public.exercise_versions`));
-    expect(ids(r.rows)).toEqual(["ch1"]);
+  it.each(["anon", "authenticated"] as const)("%s cannot read exercise bodies directly (0020: only through exercise_body)", async (role) => {
+    await expect(as(role, role === "anon" ? null : A, () => db.query(`select exercise_id from public.exercise_versions`))).rejects.toThrow(/permission denied/);
+  });
+
+  it("a signed-in learner reads free content through exercise_body, not premium or draft content", async () => {
+    const r = await as("authenticated", A, () => db.query<{ b: { exercise_id: string } }>(`select public.exercise_body('ch1', 1) as b`));
+    expect(r.rows[0].b.exercise_id).toBe("ch1");
+    await expect(as("authenticated", A, () => db.query(`select public.exercise_body('drill:vip', 1)`))).rejects.toThrow(/premium exercise/);
+    await expect(as("authenticated", A, () => db.query(`select public.exercise_body('drill:draft', 1)`))).rejects.toThrow(/unknown exercise/);
   });
 
   it("anyone can read kits, concepts and published tracks", async () => {

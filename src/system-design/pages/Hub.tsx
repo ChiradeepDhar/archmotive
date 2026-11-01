@@ -37,7 +37,10 @@ function LessonCard({ lesson }: { lesson: LessonSummary }) {
             ? "⤴"
             : "{ }"}
       </span>
-      <h3>{lesson.title}</h3>
+      <h3>
+        {lesson.title}
+        {lesson.access === "premium" && <span className="sd-premium-badge">Premium</span>}
+      </h3>
       <p>{lesson.summary}</p>
       <div className="sd-tags">
         {lesson.tags.slice(0, 3).map((tag) => (
@@ -457,10 +460,10 @@ export default function Hub() {
             <span className="sd-section-label">THE CURRICULUM AHEAD</span>
             <h2>A broader field of decisions.</h2>
           </div>
-          <span>View planned topics +</span>
+          <span>See what is coming +</span>
         </summary>
         <p>
-          These topics are planned. They are not published lessons or unlocked
+          These topics are coming soon. They are not published lessons or
           challenges yet. Related ideas may already appear in the complete case
           studies.
         </p>
@@ -485,7 +488,7 @@ export default function Hub() {
                         {r.category} · {r.level}
                       </small>
                     </span>
-                    <small>Planned</small>
+                    <small>Coming soon</small>
                   </div>
                 ))}
             </section>

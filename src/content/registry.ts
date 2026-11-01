@@ -23,12 +23,19 @@ export interface ContentSource {
   /** False for sources whose exercises can change without a new revision (a local development build). */
   readonly cacheable?: boolean;
   catalog(): Promise<Catalog>;
-  /** null when the exercise revision does not exist or the caller may not read it (premium). */
+  /**
+   * null when the exercise revision does not exist or the caller may not read it (Premium). Throws
+   * ContentUnavailableError "signin" when an account is needed, and "limit" past the fair-use allowance.
+   */
   exercise(id: string, revision: number): Promise<ExerciseRecord | null>;
-  module(hash: string): Promise<string>;
+  /** Kits are public; any other kind (a lab's repository) is served only to a learner who may open it. */
+  module(hash: string, kind?: ModuleKind): Promise<string>;
 }
 
-export type ContentProblem = "offline" | "locked" | "missing" | "update" | "broken";
+export type ModuleKind = "kit" | "repo" | "kata";
+
+/** locked: Premium. signin: needs an account. limit: past today's fair-use allowance (migration 0019). */
+export type ContentProblem = "offline" | "locked" | "signin" | "limit" | "missing" | "update" | "broken";
 
 export class ContentUnavailableError extends Error {
   constructor(
@@ -88,6 +95,24 @@ export const entryFromRow = (r: CatalogRow): CatalogEntry => ({
   scenarioVersion: r.scenario_version,
 });
 
+/** "retry_after=3600" (the hint of a fair-use refusal) as a short sentence. */
+export function fairUseMessage(hint?: string | null): string {
+  const seconds = Number(/retry_after=(\d+)/.exec(hint ?? "")?.[1] ?? NaN);
+  const when = !Number.isFinite(seconds) ? "later" : seconds <= 90 ? "in a minute" : "after midnight UTC";
+  return `You have opened a lot of problems today, past the fair-use allowance that keeps Archmotive free to run. It resets ${when}; anything you opened before still works on this device.`;
+}
+
+type RpcError = { message: string; code?: string; hint?: string | null };
+
+/** Turns a refusal from exercise_body / content_module into what the page shows; null means Premium. */
+function refusal(error: RpcError): null {
+  if (error.code === "42501") return null;
+  if (error.code === "28000") throw new ContentUnavailableError("Sign in to open this problem. It is free.", "signin");
+  if (error.code === "54000") throw new ContentUnavailableError(fairUseMessage(error.hint), "limit");
+  if (error.code === "P0002") throw new ContentUnavailableError("This problem is not available.", "missing");
+  throw new Error(error.message);
+}
+
 /** The production registry: Supabase, read with the public key under row-level security. */
 export function supabaseContent(): ContentSource | null {
   const sb = supabase();
@@ -111,14 +136,21 @@ export function supabaseContent(): ContentSource | null {
       ]);
       return { tracks: check(tracks), concepts: check(concepts), exercises: rows.filter((r) => r.current_revision).map(entryFromRow) };
     },
+    // Bodies come through exercise_body(): signed in, Premium-checked and counted (migration 0019).
     async exercise(id, revision) {
-      const r = check(
-        await sb.from("exercise_versions").select("exercise_id, revision, kit_hash, body, scenario_source").eq("exercise_id", id).eq("revision", revision).maybeSingle(),
-      ) as { exercise_id: string; revision: number; kit_hash: string; body: ExerciseRecord["body"]; scenario_source: string } | null;
+      const { data, error } = await sb.rpc("exercise_body", { p_id: id, p_revision: revision });
+      if (error) return refusal(error);
+      const r = data as { exercise_id: string; revision: number; kit_hash: string; body: ExerciseRecord["body"]; scenario_source: string } | null;
       return r && { id: r.exercise_id, revision: r.revision, kitHash: r.kit_hash, body: r.body, scenarioSource: r.scenario_source };
     },
-    async module(hash) {
-      return (check(await sb.from("content_modules").select("source").eq("hash", hash).single()) as { source: string }).source;
+    async module(hash, kind = "kit") {
+      if (kind === "kit") return (check(await sb.from("content_modules").select("source").eq("hash", hash).single()) as { source: string }).source;
+      const { data, error } = await sb.rpc("content_module", { p_hash: hash });
+      if (error) {
+        if (error.code === "42501") throw new ContentUnavailableError("This is a Premium problem.", "locked");
+        refusal(error);
+      }
+      return data as string;
     },
   };
 }
@@ -217,29 +249,33 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function loadModule(src: ContentSource, hash: string): Promise<string> {
+async function loadModule(src: ContentSource, hash: string, kind: ModuleKind = "kit", cache = true): Promise<string> {
   const key = `mod:${hash}`;
-  const cached = await db.getContent<string>(key);
+  const cached = cache ? await db.getContent<string>(key) : undefined;
   if (cached !== undefined) return cached;
-  const source = await src.module(hash);
+  const source = await src.module(hash, kind);
   if ((await sha256(source)) !== hash) throw new ContentUnavailableError("The exercise code did not match its published fingerprint, so it was not run.", "broken");
-  await db.putContent(key, source);
+  if (cache) await db.putContent(key, source);
   return source;
 }
+
+// Premium bodies are never served from this device's cache: on a shared browser, a learner without
+// Premium must not see what a Premium learner opened. Free content is cached as before.
+const usesCache = (src: ContentSource, entry: CatalogEntry) => src.cacheable !== false && !entry.premium;
 
 /** Loads an exercise from the cache, or from the registry the first time it is opened. */
 export async function loadMission(src: ContentSource, entry: CatalogEntry): Promise<Mission> {
   const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
   try {
-    let rec = src.cacheable === false ? undefined : await db.getContent<ExerciseRecord>(key);
+    let rec = usesCache(src, entry) ? await db.getContent<ExerciseRecord>(key) : undefined;
     if (!rec) {
       const fetched = await src.exercise(entry.id, entry.revision);
       if (!fetched)
         throw entry.premium
-          ? new ContentUnavailableError("This is a premium exercise.", "locked")
+          ? new ContentUnavailableError("This is a Premium problem.", "locked")
           : new ContentUnavailableError("This exercise is not available.", "missing");
       rec = fetched;
-      if (src.cacheable !== false) await db.putContent(key, rec);
+      if (usesCache(src, entry)) await db.putContent(key, rec);
     }
     if (rec.body.code.judgeApi > JUDGE_API_VERSION)
       throw new ContentUnavailableError("This exercise needs a newer version of Archmotive. Reload the page to update.", "update");
@@ -287,15 +323,15 @@ export async function loadKata(src: ContentSource, entry: CatalogEntry): Promise
 export async function loadLab(src: ContentSource, entry: CatalogEntry): Promise<Lab> {
   const key = `ex:${src.name}:${entry.id}@${entry.revision}`;
   try {
-    let rec = src.cacheable === false ? undefined : await db.getContent<ExerciseRecord>(key);
+    let rec = usesCache(src, entry) ? await db.getContent<ExerciseRecord>(key) : undefined;
     if (!rec) {
       const fetched = await src.exercise(entry.id, entry.revision);
-      if (!fetched) throw entry.premium ? new ContentUnavailableError("This is a premium lab.", "locked") : new ContentUnavailableError("This lab is not available.", "missing");
+      if (!fetched) throw entry.premium ? new ContentUnavailableError("This is a Premium lab.", "locked") : new ContentUnavailableError("This lab is not available.", "missing");
       rec = fetched;
-      if (src.cacheable !== false) await db.putContent(key, rec);
+      if (usesCache(src, entry)) await db.putContent(key, rec);
     }
     if (rec.body.code.judgeApi > LAB_RUNTIME_VERSION) throw new ContentUnavailableError("This lab needs a newer version of Archmotive. Reload the page to update.", "update");
-    const starting = JSON.parse(await loadModule(src, rec.kitHash)) as Record<string, string>;
+    const starting = JSON.parse(await loadModule(src, rec.kitHash, "repo", usesCache(src, entry))) as Record<string, string>;
     const { code: _code, scenario: _scenario, ...body } = rec.body as unknown as Record<string, unknown>;
     return { ...(body as unknown as Omit<Lab, "id" | "slug" | "starting" | "checksSource" | "trackId" | "revision" | "premium">), kind: "lab", id: entry.id, slug: entry.slug, starting, checksSource: rec.scenarioSource, trackId: entry.trackId, revision: rec.revision, premium: entry.premium };
   } catch (e) {

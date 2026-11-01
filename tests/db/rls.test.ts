@@ -21,6 +21,8 @@ async function seedWorkspace(uid: string) {
 
 beforeAll(async () => {
   db = await migratedDb();
+  // These tests write many rows at once; fair-use allowances (0019) are tested in fair-use.test.ts.
+  await db.query("update ops.limits set value = 1000000 where name like 'quota\_%'");
   await db.query(`insert into auth.users (id, email) values ($1, 'a@example.test'), ($2, 'b@example.test')`, [A, B]);
   await seedWorkspace(A);
   await seedWorkspace(B);

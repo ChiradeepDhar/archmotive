@@ -10,7 +10,9 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useApp } from "@/app/AppContext";
 import { supabase } from "@/app/supabase";
+import { fairUseMessage } from "@/content/registry";
 import {
+  PremiumRequiredError,
   SignInRequiredError,
   contentBase,
   httpAccess,
@@ -37,6 +39,8 @@ async function rpcAsset(sb: SupabaseClient, sha256: string): Promise<string> {
   const { data, error } = await sb.rpc("academy_asset", { p_sha256: sha256 });
   if (error) {
     if (error.code === "28000") throw new SignInRequiredError();
+    if (error.code === "42501") throw new PremiumRequiredError();
+    if (error.code === "54000") throw new Error(fairUseMessage(error.hint));
     if (error.code === "P0002") throw new Error("This lesson is not in the current release. Refresh the page to load the latest course.");
     throw new Error("The lesson could not be loaded. Check your connection and try again.");
   }
@@ -108,7 +112,7 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
       try {
         return await readLesson(entry, access);
       } catch (original) {
-        if (original instanceof SignInRequiredError) throw original;
+        if (original instanceof SignInRequiredError || original instanceof PremiumRequiredError) throw original;
         // An open tab may reference a release older than the CDN retention window.
         const latest = await readCatalog(base, true).catch(() => null);
         const replacement = latest?.catalog.lessons.find(
@@ -156,6 +160,7 @@ export function useLesson(entry: LessonSummary | undefined) {
     lesson?: Lesson;
     error?: string;
     locked?: boolean;
+    premium?: boolean;
   }>({ hash: "" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -173,6 +178,7 @@ export function useLesson(entry: LessonSummary | undefined) {
           setState({
             hash: entry.sha256,
             locked: e instanceof SignInRequiredError,
+            premium: e instanceof PremiumRequiredError,
             error:
               e instanceof Error
                 ? e.message
@@ -187,6 +193,7 @@ export function useLesson(entry: LessonSummary | undefined) {
     lesson: state.hash === entry?.sha256 ? state.lesson : undefined,
     error: state.hash === entry?.sha256 ? state.error : undefined,
     locked: state.hash === entry?.sha256 && !!state.locked,
+    premium: state.hash === entry?.sha256 && !!state.premium,
     retry: () => setAttempt((a) => a + 1),
   };
 }

@@ -43,7 +43,8 @@ export function ProblemCard({
             ? "Reference experience"
             : p.status === "lesson"
               ? "Lesson available"
-              : "Lesson planned"}
+              : "Coming soon"}
+          {lesson?.access === "premium" && " · Premium"}
         </small>
         <h3>
           <Link to={`/system-design/problems/${p.id}`}>{p.title}</Link>
@@ -60,7 +61,7 @@ export function ProblemCard({
           {p.domain} · {p.difficulty}
         </span>
         <span>
-          {p.minutes} min {p.status === "planned" ? "planned" : ""}
+          {p.minutes} min
         </span>
       </div>
       <div className="sd-problem-actions">
@@ -228,7 +229,7 @@ export default function ProblemLibrary({ area }: { area: string }) {
                   {(
                     {
                       reference: "Reference available",
-                      planned: "Lesson planned",
+                      planned: "Coming soon",
                       saved: "Bookmarked",
                       progress: "In progress",
                       complete: "Completed",

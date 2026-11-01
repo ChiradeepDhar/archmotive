@@ -94,7 +94,7 @@ it("finds hard variants, bookmarks canonical records and keeps planned actions u
     container.querySelector('a[href="/system-design/problems/rate-limiter"]')!,
   );
   await wait(() => !!container.querySelector(".sd-reference-banner"));
-  expect(container.textContent).toContain("authoring roadmap");
+  expect(container.textContent).toContain("Coming soon.");
   expect(container.querySelector(".sd-reference-banner a")).toBeNull();
 });
 it("synchronizes transcript and graph, supports replay and saves position", async () => {

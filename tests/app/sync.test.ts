@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { __setStorageForTests, db, emptyProgress, type ProgressRec, type RunRec, type WorkspaceRec } from "@/app/store";
-import { RemoteError, SyncEngine, type Remote, type Table } from "@/app/sync";
+import { RemoteError, SyncEngine, classify, type Remote, type SyncStatus, type Table } from "@/app/sync";
 
 const UID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OWNER = `u:${UID}`;
@@ -283,6 +283,32 @@ describe("incremental pull (server order, pages, tombstones)", () => {
     await engine!.pull();
     expect(remote.pages).toContain("runs>0");
     expect(await db.getRun("run_keep0001")).toBeTruthy();
+  });
+
+  it("pauses at the fair-use allowance, keeps changes queued without asking again, and resumes when it resets", async () => {
+    const remote = new FakeRemote();
+    let now = T;
+    remote.fail = classify({ code: "54000", message: "Daily allowance for drafts reached", hint: "retry_after=3600" }, 400);
+    await db.putWorkspace(ws(OWNER, "busy day"));
+    let last: SyncStatus | null = null;
+    engine = new SyncEngine(remote, UID, (s) => (last = s), () => now);
+    expect(await engine.flush()).toBe(1);
+    expect(last).toMatchObject({ state: "paused", message: expect.stringMatching(/Daily cloud sync limit reached/) });
+    remote.fail = null;
+    const calls = remote.calls.length;
+    await db.putWorkspace(ws(OWNER, "busy day, later", T + 1));
+    expect(await engine.flush()).toBe(1);
+    expect(remote.calls).toHaveLength(calls);
+    now = T + 3_600_000;
+    expect(await engine.flush()).toBe(0);
+    expect(remote.tables.workspaces[0]).toMatchObject({ files: { "src/reservations.js": "busy day, later" } });
+    expect(last).toMatchObject({ state: "synced" });
+  });
+
+  it("explains a short burst pause differently from the daily allowance", () => {
+    const burst = classify({ code: "54000", message: "x", hint: "retry_after=30" }, 400);
+    expect([burst.kind, burst.retryAfterMs]).toEqual(["throttled", 30_000]);
+    expect(burst.message).toMatch(/paused for a minute/);
   });
 
   it("explains a full cloud storage allowance and keeps the work on this device", async () => {

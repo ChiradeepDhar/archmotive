@@ -89,6 +89,10 @@ export interface Lesson {
   glossary?: { term: string; definition: string }[];
   references?: { title: string; url: string }[];
   experience?: ProblemExperience;
+  /** "premium" needs an entitlement (migration 0019); a lesson without it is free with an account. */
+  access?: "free" | "premium";
+  /** Practice exercise ids that put the lesson to work, shown as "Practise this". */
+  practice?: string[];
 }
 export interface CodeAsset {
   name: string;
@@ -118,6 +122,8 @@ export type LessonSummary = Pick<
   | "prerequisites"
   | "outcomes"
   | "java"
+  | "access"
+  | "practice"
 > & {
   path: string;
   sha256: string;

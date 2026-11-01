@@ -33,7 +33,7 @@ export default function ProblemPage() {
         <div>
           <span className="sd-section-label">
             {p.type} · {p.domain} · {p.minutes} MIN{" "}
-            {p.status === "planned" ? "PLANNED" : ""}
+            {p.status === "planned" ? "· COMING SOON" : ""}
           </span>
           <h1>{p.title}</h1>
           <p>{p.summary}</p>
@@ -53,12 +53,12 @@ export default function ProblemPage() {
         <h2>
           {lesson
             ? "Start with the reference scope."
-            : "This lesson is on the authoring roadmap."}
+            : "Coming soon."}
         </h2>
         <p>
           {lesson
             ? "Study the published scope, then use the variants below as extensions. Advanced variants are prompts, not separately completed solutions."
-            : "The question, variants and recommended foundations are available. A complete solution, diagram walkthrough and guided exercise have not been published yet."}
+            : "The question, its variants and the recommended foundations are here now. The full walkthrough, diagrams and guided practice are being written."}
         </p>
         {lesson && (
           <div className="sd-problem-actions">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { LEVEL_LABEL, type CatalogEntry, type Lab } from "@/content";
 import { ContentUnavailableError, loadLab } from "@/content/registry";
+import { ContentGate } from "@/ui/ContentGate";
 import { useApp } from "@/app/AppContext";
 import { useContent } from "@/app/ContentContext";
 import { applyLabResult } from "@/app/progress";
@@ -103,27 +104,7 @@ function LabLoader() {
 }
 
 function LabProblem({ entry, error, retry }: { entry: CatalogEntry; error: ContentUnavailableError; retry: () => void }) {
-  return (
-    <div className="am-content-state text-sm">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">Repository lab</p>
-      <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
-      <div role="alert" className="mt-5 rounded-md border border-line bg-panel p-4">
-        <p>{error.message}</p>
-        {error.reason === "update" ? (
-          <Button size="sm" variant="primary" className="mt-3" onClick={() => location.reload()}>
-            Reload to update
-          </Button>
-        ) : error.reason !== "missing" && error.reason !== "locked" ? (
-          <Button size="sm" className="mt-3" onClick={retry}>
-            Try again
-          </Button>
-        ) : null}
-      </div>
-      <Link to="/practice?kind=lab" className="mt-5 inline-block text-accent underline">
-        Back to the repository labs
-      </Link>
-    </div>
-  );
+  return <ContentGate entry={entry} label="Repository lab" back={{ to: "/practice?kind=lab", text: "Back to the repository labs" }} error={error} retry={retry} />;
 }
 
 type LeftTab = "incident" | "files" | "search";

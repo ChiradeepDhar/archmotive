@@ -23,8 +23,12 @@ export type Table = "workspaces" | "checkpoints" | "runs" | "progress" | "sync_t
 export class RemoteError extends Error {
   constructor(
     message: string,
-    /** network: retry later · auth: session expired · rejected: the server refused this data */
-    public kind: "network" | "auth" | "rejected",
+    /**
+     * network: retry later · auth: session expired · rejected: the server refused this data ·
+     * throttled: past the fair-use allowance (migration 0019); keep it and retry after retryAfterMs
+     */
+    public kind: "network" | "auth" | "rejected" | "throttled",
+    public retryAfterMs = 0,
   ) {
     super(message);
   }
@@ -38,10 +42,21 @@ export interface Remote {
   page<T>(table: Table, columns: string, afterSeq: number, limit: number): Promise<T[]>;
 }
 
-function classify(error: { message?: string; code?: string } | null, status: number): RemoteError {
+/** What a fair-use refusal with hint "retry_after=<seconds>" means for this device's saving. */
+function throttled(hint?: string | null): RemoteError {
+  const seconds = Number(/retry_after=(\d+)/.exec(hint ?? "")?.[1] ?? 3600);
+  const message =
+    seconds <= 90
+      ? "Many saves in a short time, so cloud sync is paused for a minute. Your work is saved on this device and syncs shortly."
+      : "Daily cloud sync limit reached. Your work is saved on this device and syncs tomorrow.";
+  return new RemoteError(message, "throttled", seconds * 1000);
+}
+
+export function classify(error: { message?: string; code?: string; hint?: string | null } | null, status: number): RemoteError {
   const message = error?.message ?? `HTTP ${status}`;
   if (status === 0 || /fetch|network|timed? ?out/i.test(message)) return new RemoteError(message, "network");
   if (status === 401 || error?.code === "PGRST301" || /jwt/i.test(message)) return new RemoteError(message, "auth");
+  if (error?.code === "54000") return throttled(error.hint);
   if (error?.code === "53400")
     return new RemoteError("Cloud storage for your account is full. This change is kept on this device; delete old checkpoints in Settings to free space.", "rejected");
   return new RemoteError(message, "rejected");
@@ -208,7 +223,8 @@ export const fromRow = {
 // ---------------------------------------------------------------- engine
 
 export interface SyncStatus {
-  state: "idle" | "syncing" | "synced" | "offline" | "error";
+  /** paused: past the fair-use allowance; changes wait on this device until it resets. */
+  state: "idle" | "syncing" | "synced" | "offline" | "paused" | "error";
   pending: number;
   lastSyncedAt?: number;
   message?: string;
@@ -232,6 +248,8 @@ export class SyncEngine {
   private again = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
+  /** While past the fair-use allowance, nothing is sent before this time (asking again changes nothing). */
+  private pausedUntil = 0;
   private stopped = false;
   private unsubscribe: (() => void) | null = null;
   private lastPullAt = 0;
@@ -298,6 +316,11 @@ export class SyncEngine {
     if (err.kind === "network") {
       await this.setStatus({ state: "offline", message: "Offline. Changes are saved on this device and will sync when you reconnect." });
       this.scheduleRetry();
+    } else if (err.kind === "throttled") {
+      this.pausedUntil = this.now() + err.retryAfterMs;
+      await this.setStatus({ state: "paused", message: err.message });
+      // Up to 10% (at most 10 minutes) later, so learners paused until midnight do not all return at once.
+      this.scheduleRetry(err.retryAfterMs + Math.random() * Math.min(err.retryAfterMs * 0.1, 600_000));
     } else if (err.kind === "auth") {
       await this.setStatus({ state: "error", message: "Your session expired. Sign in again to resume syncing." });
     } else {
@@ -305,10 +328,12 @@ export class SyncEngine {
     }
   }
 
-  private scheduleRetry() {
-    if (this.stopped || this.retryTimer) return;
+  private scheduleRetry(after?: number) {
+    if (this.stopped) return;
+    if (after !== undefined && this.retryTimer) clearTimeout(this.retryTimer);
+    else if (this.retryTimer) return;
     // Jittered (×0.5–1.5), so devices that lost the connection together do not all retry together.
-    const delay = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)] * (0.5 + Math.random());
+    const delay = after ?? RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)] * (0.5 + Math.random());
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.push();
@@ -336,6 +361,10 @@ export class SyncEngine {
     const queue = await db.pending(this.owner);
     if (!queue.length) {
       await this.setStatus({ state: "synced", lastSyncedAt: this.now(), message: undefined });
+      return;
+    }
+    if (this.now() < this.pausedUntil) {
+      await this.setStatus({});
       return;
     }
     await this.setStatus({ state: "syncing" });

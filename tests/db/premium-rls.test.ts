@@ -47,13 +47,17 @@ describe("entitlements", () => {
     await expect(as("anon", null, () => db.query(`select public.has_premium()`))).rejects.toThrow(/permission denied/);
   });
 
-  it("visitors still read free content without calling has_premium", async () => {
-    const r = await as("anon", null, () => db.query(`select 1 from public.exercise_versions where exercise_id = 'drill:vip'`));
-    expect(r.rows).toEqual([]);
+  it("visitors cannot open exercise bodies at all (0020: only through exercise_body, signed in)", async () => {
+    await expect(as("anon", null, () => db.query(`select 1 from public.exercise_versions where exercise_id = 'drill:vip'`))).rejects.toThrow(/permission denied/);
+    await expect(as("anon", null, () => db.query(`select public.exercise_body('drill:vip', 1)`))).rejects.toThrow(/permission denied/);
   });
 
   it("premium content opens for an active entitlement only", async () => {
-    const read = (uid: string) => as("authenticated", uid, () => db.query(`select 1 from public.exercise_versions where exercise_id = 'drill:vip'`)).then((r) => r.rows.length);
+    const read = (uid: string) =>
+      as("authenticated", uid, () => db.query(`select public.exercise_body('drill:vip', 1)`)).then(
+        () => 1,
+        (e: Error) => (/premium exercise/.test(e.message) ? 0 : Promise.reject(e)),
+      );
     expect(await read(PREMIUM)).toBe(1);
     expect(await read(FREE)).toBe(0);
     expect(await read(EXPIRED)).toBe(0);
