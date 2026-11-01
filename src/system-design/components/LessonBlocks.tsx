@@ -7,6 +7,7 @@ import type { CatalogEntry } from "@/content";
 import type { Diagram, Lesson, Section } from "../types";
 
 const MermaidDiagram = lazy(() => import("./MermaidDiagram"));
+const SystemFigure = lazy(() => import("./SystemFigure"));
 const LEVEL = { SDE1: "SDE-1", SDE2: "SDE-2", SDE3: "SDE-3" } as const;
 
 /** Every figure of a lesson in reading order, so each one is numbered "Fig. N" wherever it appears. */
@@ -24,8 +25,32 @@ export function Figure({ diagram }: { diagram: Diagram }) {
   const n = useContext(FigureNumbers).get(diagram.id);
   return (
     <Suspense fallback={<p className="sd-figure-loading">Loading diagram…</p>}>
-      <MermaidDiagram diagram={n ? { ...diagram, title: `Fig. ${n} · ${diagram.title}` } : diagram} />
+      {diagram.system ? (
+        <SystemFigure diagram={{ ...diagram, system: diagram.system, title: n ? `Fig. ${n} · ${diagram.title}` : diagram.title }} />
+      ) : (
+        <MermaidDiagram diagram={n ? { ...diagram, title: `Fig. ${n} · ${diagram.title}` } : diagram} />
+      )}
     </Suspense>
+  );
+}
+
+/** The interviewer's line at this point in the conversation. */
+export function Asks({ text }: { text: string }) {
+  return (
+    <div className="sd-asks">
+      <span className="sd-fblock-label">THE INTERVIEWER ASKS</span>
+      <p>“{text}”</p>
+    </div>
+  );
+}
+
+/** A marker of progress: what the reader can now do. */
+export function Checkpoint({ text }: { text: string }) {
+  return (
+    <div className="sd-fblock sd-checkpoint" role="note">
+      <span className="sd-fblock-label">✓ CHECKPOINT</span>
+      <p>{text}</p>
+    </div>
   );
 }
 

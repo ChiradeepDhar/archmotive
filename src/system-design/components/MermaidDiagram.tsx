@@ -106,7 +106,7 @@ export default function MermaidDiagram({ diagram }: { diagram: Diagram }) {
                   loopTextColor: "#29213d",
                 },
           });
-          const result = await mermaid.render(id, diagram.source);
+          const result = await mermaid.render(id, diagram.source ?? "");
           if (!cancelled) setSvg(sanitizeDiagram(result.svg));
         } catch {
           if (!cancelled)
@@ -121,7 +121,7 @@ export default function MermaidDiagram({ diagram }: { diagram: Diagram }) {
   }, [id, dark, diagram.source, near]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(diagram.source);
+      await navigator.clipboard.writeText(diagram.source ?? "");
       setMessage("Diagram source copied.");
     } catch {
       setMessage(

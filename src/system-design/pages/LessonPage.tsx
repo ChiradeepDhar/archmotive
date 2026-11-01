@@ -17,7 +17,7 @@ import { lessonPath } from "../catalog";
 import { useAcademyContent, useLesson } from "../ContentProvider";
 import type { Lesson, LessonSummary } from "../types";
 import InterviewTheory from "../components/InterviewTheory";
-import { Figure, FigureNumbering, OneLiner, PartHeading, TakeawayBlocks, ThinkingBlocks } from "../components/LessonBlocks";
+import { Asks, Checkpoint, Figure, FigureNumbering, OneLiner, PartHeading, TakeawayBlocks, ThinkingBlocks } from "../components/LessonBlocks";
 import ProblemLearning from "../components/ProblemExperience";
 const ArchitectureCanvas = lazy(
   () => import("../components/ArchitectureCanvas"),
@@ -264,6 +264,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
               className={section.part ? "sd-article-section is-in-part" : "sd-article-section"}
             >
               {section.part ? <h3>{section.title}</h3> : <h2>{section.title}</h2>}
+              {section.asks && <Asks text={section.asks} />}
               {section.oneLiner && <OneLiner text={section.oneLiner} />}
               {section.paragraphs.map((p) => (
                 <p key={p}>{p}</p>
@@ -322,6 +323,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
                 </Suspense>
               )}
               <TakeawayBlocks section={section} />
+              {section.checkpoint && <Checkpoint text={section.checkpoint} />}
             </section>
             </Fragment>
           ))}

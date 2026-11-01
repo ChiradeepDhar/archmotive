@@ -44,11 +44,37 @@ export interface Stage {
   graph: Architecture;
   added: string[];
 }
+/** A figure is either Mermaid source or a designed system figure (data, drawn by SystemFigure). */
 export interface Diagram {
   id: string;
   title: string;
-  source: string;
+  /** Mermaid source (sequence, state, entity diagrams). */
+  source?: string;
+  /** A designed architecture figure: icons, coloured paths, numbered steps. */
+  system?: SystemFigureSpec;
   caption: string;
+}
+export type FigureNodeKind =
+  | "user"
+  | "client"
+  | "edge"
+  | "service"
+  | "worker"
+  | "database"
+  | "cache"
+  | "queue"
+  | "store"
+  | "external"
+  | "observer";
+/** write: the creation path · read: the redirect path · async: background work · fail: what goes wrong. */
+export type FigurePathStyle = "write" | "read" | "async" | "fail" | "plain";
+export interface SystemFigureSpec {
+  width: number;
+  height: number;
+  /** Positions are node centres, in the figure's own units. */
+  nodes: { id: string; label: string; sub?: string; kind: FigureNodeKind; x: number; y: number }[];
+  edges: { from: string; to: string; label?: string; step?: number; style?: FigurePathStyle; bend?: number }[];
+  groups?: { label: string; x: number; y: number; w: number; h: number; tone?: "write" | "read" | "async" | "data" | "plain" }[];
 }
 export interface Section {
   id: string;
@@ -64,6 +90,10 @@ export interface Section {
   part?: string;
   /** What it is and why it matters, in a sentence or two, before anything else. */
   oneLiner?: string;
+  /** What the interviewer actually says at this point, shown as their line in the conversation. */
+  asks?: string;
+  /** What the reader can now do, said plainly, to mark progress through the lesson. */
+  checkpoint?: string;
   /** What this design deliberately leaves out. */
   notInScope?: string[];
   /** A question to think about before reading on, and our answer, shown on request. */

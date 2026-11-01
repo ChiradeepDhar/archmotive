@@ -2765,3 +2765,263 @@ nav a.is-in-part {
 .sd-article-section .sd-mermaid + .sd-mermaid {
   margin-top: 22px;
 }
+/* Designed system figures (components/SystemFigure.tsx): themed by the site's tokens. */
+.sd-sysfig {
+  --sf-write: var(--am-accent);
+  --sf-read: color-mix(in srgb, var(--am-ice) 70%, var(--am-ink));
+  --sf-async: var(--am-warn);
+  --sf-fail: var(--am-bad);
+  margin-top: 22px;
+  border: 1px solid var(--am-line);
+  border-radius: var(--am-radius-lg);
+  background: var(--am-panel);
+  overflow: hidden;
+}
+.sd-sysfig .sd-diagram-toolbar {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--am-line);
+  font-size: 12px;
+}
+.sd-sysfig-scroll {
+  overflow-x: auto;
+  padding: 10px 6px 0;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--am-ink) 9%, transparent) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--am-panel);
+}
+.sd-sysfig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: "Inter Variable", system-ui, sans-serif;
+}
+.sf-group rect {
+  fill: color-mix(in srgb, var(--am-panel-2) 55%, transparent);
+  stroke: var(--am-line);
+  stroke-dasharray: 5 5;
+}
+.sf-group.is-write rect {
+  fill: color-mix(in srgb, var(--am-accent-soft) 45%, transparent);
+  stroke: color-mix(in srgb, var(--am-accent) 35%, transparent);
+}
+.sf-group.is-read rect {
+  fill: color-mix(in srgb, var(--am-info-soft) 55%, transparent);
+  stroke: color-mix(in srgb, var(--am-info) 35%, transparent);
+}
+.sf-group.is-async rect {
+  fill: color-mix(in srgb, var(--am-warn-soft) 55%, transparent);
+  stroke: color-mix(in srgb, var(--am-warn) 35%, transparent);
+}
+.sf-group.is-data rect {
+  fill: color-mix(in srgb, var(--am-ok-soft) 50%, transparent);
+  stroke: color-mix(in srgb, var(--am-ok) 30%, transparent);
+}
+.sf-group text {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1.2px;
+  fill: var(--am-muted);
+}
+.sf-edge path {
+  fill: none;
+  stroke: var(--am-muted);
+  stroke-width: 1.8;
+}
+.sf-edge.is-write path {
+  stroke: var(--am-accent);
+  stroke-width: 2.2;
+}
+.sf-edge.is-read path {
+  stroke: var(--sf-read);
+  stroke-width: 2.2;
+}
+.sf-edge.is-async path {
+  stroke: var(--am-warn);
+  stroke-dasharray: 7 5;
+}
+.sf-edge.is-fail path {
+  stroke: var(--am-bad);
+  stroke-dasharray: 3 4;
+}
+.sf-arrow path {
+  fill: var(--am-muted);
+}
+.sf-arrow.is-write path {
+  fill: var(--am-accent);
+}
+.sf-arrow.is-read path {
+  fill: var(--sf-read);
+}
+.sf-arrow.is-async path {
+  fill: var(--am-warn);
+}
+.sf-arrow.is-fail path {
+  fill: var(--am-bad);
+}
+.sf-edge-label rect {
+  fill: var(--am-panel);
+  stroke: var(--am-line);
+}
+.sf-edge-label text {
+  font-size: 12px;
+  fill: var(--am-ink);
+}
+.sf-step circle {
+  fill: var(--am-ink);
+}
+.sf-edge.is-write .sf-step circle {
+  fill: var(--am-accent);
+}
+.sf-edge.is-read .sf-step circle {
+  fill: var(--sf-read);
+}
+.sf-step text {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--am-panel);
+}
+.sf-node .sf-body {
+  fill: var(--am-panel);
+  stroke: color-mix(in srgb, var(--am-ink) 35%, transparent);
+  stroke-width: 1.4;
+}
+.sf-node .sf-icon {
+  fill: none;
+  stroke: var(--am-muted);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sf-node .sf-label {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--am-ink);
+}
+.sf-node .sf-sub {
+  font-size: 11px;
+  fill: var(--am-muted);
+}
+.sf-node.is-service .sf-body,
+.sf-node.is-worker .sf-body {
+  stroke: var(--am-accent);
+  fill: color-mix(in srgb, var(--am-accent-soft) 45%, var(--am-panel));
+}
+.sf-node.is-service .sf-icon,
+.sf-node.is-worker .sf-icon {
+  stroke: var(--am-accent);
+}
+.sf-node.is-database .sf-body,
+.sf-node.is-store .sf-body {
+  stroke: var(--am-ok);
+  fill: color-mix(in srgb, var(--am-ok-soft) 60%, var(--am-panel));
+}
+.sf-node.is-database .sf-icon,
+.sf-node.is-store .sf-icon {
+  stroke: var(--am-ok);
+}
+.sf-node.is-cache .sf-body {
+  stroke: var(--am-apricot);
+  fill: color-mix(in srgb, var(--am-apricot) 16%, var(--am-panel));
+}
+.sf-node.is-cache .sf-icon {
+  stroke: var(--am-warn);
+}
+.sf-node.is-queue .sf-body {
+  stroke: var(--am-warn);
+  fill: color-mix(in srgb, var(--am-warn-soft) 70%, var(--am-panel));
+}
+.sf-node.is-queue .sf-icon {
+  stroke: var(--am-warn);
+}
+.sf-node.is-edge .sf-body {
+  stroke: var(--am-info);
+  fill: color-mix(in srgb, var(--am-info-soft) 55%, var(--am-panel));
+}
+.sf-node.is-edge .sf-icon {
+  stroke: var(--am-info);
+}
+.sf-node.is-external .sf-body,
+.sf-node.is-observer .sf-body {
+  stroke-dasharray: 4 3;
+}
+.sd-sysfig-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 16px 0;
+  font-size: 11px;
+  color: var(--am-muted);
+}
+.sd-sysfig-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.sd-sysfig-legend i {
+  width: 22px;
+  border-top: 2.5px solid var(--am-muted);
+}
+.sd-sysfig-legend .is-write i {
+  border-color: var(--am-accent);
+}
+.sd-sysfig-legend .is-read i {
+  border-color: var(--sf-read);
+}
+.sd-sysfig-legend .is-async i {
+  border-top-style: dashed;
+  border-color: var(--am-warn);
+}
+.sd-sysfig-legend .is-fail i {
+  border-top-style: dotted;
+  border-color: var(--am-bad);
+}
+.sd-sysfig figcaption {
+  padding: 8px 16px 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--am-muted);
+}
+.sd-sysfig details {
+  padding: 0 16px 14px;
+  font-size: 12px;
+}
+.sd-sysfig summary {
+  cursor: pointer;
+  color: var(--am-accent);
+}
+.sd-sysfig-steps {
+  margin-top: 8px;
+  padding-left: 20px;
+  list-style: decimal;
+  color: var(--am-muted);
+}
+/* The interviewer's line, and progress checkpoints. */
+.sd-asks {
+  position: relative;
+  max-width: 560px;
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: 4px 18px 18px 18px;
+  background: color-mix(in srgb, var(--am-info-soft) 70%, var(--am-panel));
+  border: 1px solid color-mix(in srgb, var(--am-info) 25%, var(--am-line));
+}
+.sd-asks .sd-fblock-label {
+  color: var(--am-info);
+}
+.sd-asks p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--am-ink);
+}
+.sd-checkpoint {
+  border-color: color-mix(in srgb, var(--am-ok) 35%, var(--am-line));
+  background: var(--am-ok-soft);
+}
+.sd-checkpoint .sd-fblock-label {
+  color: var(--am-ok);
+}
+.sd-checkpoint p {
+  font-weight: 550;
+  color: var(--am-ink);
+}

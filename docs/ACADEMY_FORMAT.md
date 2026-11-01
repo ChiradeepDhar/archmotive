@@ -37,7 +37,9 @@ All optional, on any section, rendered in this order.
 
 | Field | Shown as | Write it as |
 |---|---|---|
+| `asks` | The interviewer asks | The interviewer's real line at this point, as they would say it |
 | `oneLiner` | The one-liner | What it is and why it matters, in one or two sentences |
+| `checkpoint` | ✓ Checkpoint | At the end of a part: what the reader can now do, said plainly |
 | `notInScope` | Not in scope | Short list of what this design deliberately leaves out |
 | `yourMove` | Your move, then Our take on request | A question that makes the learner think before reading on, and our answer |
 | `ladder` | Answer ladder | The same question answered at SDE1, SDE2 and SDE3, each with `breaks`: where that answer stops being enough |
@@ -48,9 +50,15 @@ All optional, on any section, rendered in this order.
 
 ## Figures and full approaches
 
-- `figures`: any number of Mermaid diagrams on a section (flowchart, sequenceDiagram, erDiagram,
-  stateDiagram-v2, classDiagram; no `%%{` directives). They are numbered "Fig. N" through the lesson and
-  drawn as the reader scrolls to them. Ids are unique within a lesson.
+- `figures`: any number of figures on a section, numbered "Fig. N" through the lesson and drawn as the
+  reader scrolls to them. Ids are unique within a lesson. A figure is one of:
+  - a **designed system figure** (`system`), for anything architectural: nodes with a kind (user, client,
+    edge, service, worker, database, cache, queue, store, external, observer), each drawn with its icon;
+    edges coloured by what they carry (`write`, `read`, `async`, `fail`); numbered `step`s; and optional
+    labelled `groups`. Positions are node centres; keep labels under 32 characters and sub-labels under
+    18, and leave at least 30 units between boxes (a box is 156 × 60);
+  - a **Mermaid diagram** (`source`), for sequences, state machines and data models: sequenceDiagram,
+    stateDiagram-v2, erDiagram, classDiagram or a small flowchart; no `%%{` directives.
 - A ladder rung can be a full approach: `title`, the lead `answer`, `detail` paragraphs and its own
   `figure`, then `breaks`.
 
@@ -58,9 +66,16 @@ All optional, on any section, rendered in this order.
 
 The URL shortener is the reference. Before a case study ships:
 
-- about 8,000 words or more of explanation, not counting code;
+- paced like the real interview: open with the 45-minute plan, put the interviewer's actual questions in
+  `asks` where they would come, and close each part with a `checkpoint` that tells the reader what they
+  can now do;
+- written for a person, not a checklist: second person, short sentences, an everyday picture where it
+  helps (the reference uses a coat check and a front desk), the spoken arithmetic, and what to do when
+  stuck or short of time;
+- 12,000 words or more of explanation, not counting code;
 - a figure wherever a reader would otherwise have to imagine one: the two paths, each requirement, every
-  approach that is easier to see than to read, the failure drill and the final design (the reference has 20);
+  approach that is easier to see than to read, the failure drill and the final design. The reference has
+  22, with every architecture drawn as a designed system figure;
 - every deep dive answered three ways (SDE-1, SDE-2, SDE-3), each with what breaks;
 - numbers shown with their working, including the ones that decide the design;
 - a narrated failure, second by second;
