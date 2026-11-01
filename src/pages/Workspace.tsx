@@ -7,6 +7,7 @@ import type { VisualMetric } from "@/engine/judge";
 import type { BuiltScenario, ProjectFiles, RunTrace } from "@/engine/types";
 import { missionId, type Catalog, type CatalogEntry, type Mission } from "@/content";
 import { ContentUnavailableError, loadMission } from "@/content/registry";
+import { ContentGate } from "@/ui/ContentGate";
 import { useApp } from "@/app/AppContext";
 import { useContent } from "@/app/ContentContext";
 import { CatalogGate } from "@/ui/ContentState";
@@ -86,32 +87,8 @@ function WorkspaceLoader() {
 }
 
 function ExerciseProblem({ entry, error, retry }: { entry: CatalogEntry; error: ContentUnavailableError; retry: () => void }) {
-  return (
-    <div className="am-content-state text-sm">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{entry.kind === "chapter" ? `Chapter ${entry.number}` : "Drill"}</p>
-      <h1 className="mt-1 text-2xl font-semibold">{entry.title}</h1>
-      <p className="mt-3">{entry.summary}</p>
-      <div role="alert" className="mt-5 rounded-md border border-line bg-panel p-4">
-        <p>{error.message}</p>
-        {error.reason === "locked" ? (
-          <Link to="/premium" className="mt-3 inline-block text-accent underline">
-            See what Premium includes
-          </Link>
-        ) : error.reason === "update" ? (
-          <Button size="sm" variant="primary" className="mt-3" onClick={() => location.reload()}>
-            Reload to update
-          </Button>
-        ) : error.reason !== "missing" ? (
-          <Button size="sm" className="mt-3" onClick={retry}>
-            Try again
-          </Button>
-        ) : null}
-      </div>
-      <Link to="/practice" className="mt-5 inline-block text-accent underline">
-        Back to the practice library
-      </Link>
-    </div>
-  );
+  const label = entry.kind === "chapter" ? `Chapter ${entry.number}` : "Drill";
+  return <ContentGate entry={entry} label={label} back={{ to: "/practice", text: "Back to the practice library" }} error={error} retry={retry} />;
 }
 
 function Locked({ entry }: { entry: CatalogEntry }) {

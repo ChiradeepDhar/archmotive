@@ -19,6 +19,7 @@ export function SyncBadge({ className }: { className?: string }) {
     syncing: { dot: "bg-accent animate-pulse", text: "Syncing…" },
     synced: { dot: "bg-ok", text: "Synced" },
     offline: { dot: "bg-warn", text: "Offline, saved here" },
+    paused: { dot: "bg-warn", text: "Sync paused, saved here" },
     error: { dot: "bg-bad", text: "Sync problem" },
   }[sync.state];
   const detail =

@@ -61,7 +61,9 @@ function validMetadata(
     Number(value.minutes) > 0 &&
     strings(value.tags, 30, 120) &&
     strings(value.prerequisites, 20, 48) &&
-    strings(value.outcomes, 20, 1000)
+    strings(value.outcomes, 20, 1000) &&
+    (value.access === undefined || value.access === "free" || value.access === "premium") &&
+    (value.practice === undefined || strings(value.practice, 20, 80))
   );
 }
 export function validCatalog(value: unknown): value is AcademyCatalog {
@@ -375,6 +377,14 @@ export class SignInRequiredError extends Error {
   constructor() {
     super("Sign in to read the full lesson.");
     this.name = "SignInRequiredError";
+  }
+}
+
+/** A Premium lesson (by its latest release, migration 0019) opened without an entitlement. */
+export class PremiumRequiredError extends Error {
+  constructor() {
+    super("This lesson is part of Premium.");
+    this.name = "PremiumRequiredError";
   }
 }
 

@@ -41,16 +41,19 @@ beforeAll(async () => {
 });
 
 describe("lab content", () => {
-  it("is listed and readable by anyone, with its starting repository", async () => {
-    const r = await as("anon", null, () =>
-      db.query<{ kind: string; level: string; source: string; body: unknown }>(
-        `select e.kind, e.level, m.source, v.body from public.exercises e
-         join public.exercise_versions v on v.exercise_id = e.id
-         join public.content_modules m on m.hash = v.kit_hash where e.id = $1`,
-        [LAB],
-      ),
+  it("is listed for anyone; its body and starting repository open for a signed-in learner", async () => {
+    const listed = await as("anon", null, () => db.query<{ kind: string; level: string }>(`select kind, level from public.exercises where id = $1`, [LAB]));
+    expect(listed.rows).toEqual([{ kind: "lab", level: "sde1" }]);
+    await expect(as("anon", null, () => db.query(`select source from public.content_modules where kind = 'repo'`))).resolves.toMatchObject({ rows: [] });
+    await db.query(`insert into auth.users (id, email) values ('99999999-9999-4999-8999-999999999999', 'lab@example.test') on conflict do nothing`);
+    const opened = await as("authenticated", "99999999-9999-4999-8999-999999999999", () =>
+      db.query<{ b: { body: unknown; kit_hash: string } }>(`select public.exercise_body($1, 1) as b`, [LAB]),
     );
-    expect(r.rows).toEqual([{ kind: "lab", level: "sde1", source: '{"package.json":"{}"}', body: { title: "Two confirmations, one booking" } }]);
+    expect(opened.rows[0].b.body).toEqual({ title: "Two confirmations, one booking" });
+    const source = await as("authenticated", "99999999-9999-4999-8999-999999999999", () =>
+      db.query<{ s: string }>(`select public.content_module($1) as s`, [opened.rows[0].b.kit_hash]),
+    );
+    expect(source.rows[0].s).toBe('{"package.json":"{}"}');
   });
 
   it("keeps the reference fix unreadable", async () => {

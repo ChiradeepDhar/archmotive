@@ -8,6 +8,9 @@ import {
 } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { useContent } from "@/app/ContentContext";
+import { PLANS, PREMIUM_INCLUDES, inr } from "@/app/plans";
+import type { CatalogEntry } from "@/content";
 import { useAcademy } from "../state";
 import { lessonPath } from "../catalog";
 import { useAcademyContent, useLesson } from "../ContentProvider";
@@ -308,6 +311,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
             </section>
           ))}
           <InterviewTheory lesson={lesson} />
+          {lesson.practice?.length ? <PractiseThis ids={lesson.practice} /> : null}
           <section id="knowledge-check" className="sd-quiz">
             <span className="sd-section-label">CHECK YOUR REASONING</span>
             <h2>Explain the decision.</h2>
@@ -567,8 +571,36 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
     </div>
   );
 }
-/** What a visitor who is not signed in sees: the catalog's public preview, then a sign-in prompt. */
-function LessonPreview({ entry }: { entry: LessonSummary }) {
+/** Links from a lesson to the practice problems that put it to work in real code. */
+function PractiseThis({ ids }: { ids?: string[] }) {
+  const { entry } = useContent();
+  const items = (ids ?? []).map(entry).filter((e): e is CatalogEntry => !!e);
+  if (!items.length) return null;
+  return (
+    <section className="sd-practise" aria-labelledby="practise-this">
+      <span className="sd-section-label">PRACTISE THIS</span>
+      <h2 id="practise-this">Put it to work in real code.</h2>
+      <ul>
+        {items.map((e) => (
+          <li key={e.id}>
+            <Link to={e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`}>
+              {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
+            </Link>
+            <small>
+              {e.kind === "lab" ? "Repository lab" : e.kind === "chapter" ? "Chapter" : "Drill"} · {e.minutes} min ·{" "}
+              {e.premium ? "Premium" : "Free"}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+/**
+ * The catalog's public preview, then what opens the rest: a sign-in prompt for a visitor, or the
+ * Premium panel for a learner without Premium.
+ */
+function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premium?: boolean }) {
   const { openSignIn } = useApp();
   return (
     <div className="sd-lesson-page">
@@ -581,6 +613,7 @@ function LessonPreview({ entry }: { entry: LessonSummary }) {
         <div>
           <span className="sd-section-label">
             {entry.track} · {entry.level.toUpperCase()} · {entry.minutes} MIN
+            {entry.access === "premium" ? " · PREMIUM" : ""}
           </span>
           <h1>{entry.title}</h1>
           <p>{entry.summary}</p>
@@ -603,18 +636,36 @@ function LessonPreview({ entry }: { entry: LessonSummary }) {
             ))}
           </section>
         )}
-        <aside className="sd-callout" role="note">
-          <strong>Keep reading with a free account.</strong>
-          <p>
-            The full lesson
-            {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
-            {entry.java ? ", the Java reference code" : ""} and your notes and progress are
-            available once you sign in.
-          </p>
-          <button className="sd-button" onClick={() => openSignIn("lesson")}>
-            Sign in to read the full lesson
-          </button>
-        </aside>
+        {premium ? (
+          <section className="am-unlock" aria-labelledby="lesson-unlock">
+            <h2 id="lesson-unlock">Unlock this case study with Premium</h2>
+            <ul>
+              {PREMIUM_INCLUDES.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+            <Link to="/premium" className="am-unlock-cta">
+              See Premium plans
+            </Link>
+            <p className="am-unlock-note">
+              One-time passes from {inr(PLANS[0].rupees)}. No auto-renewal. The foundations and the free case
+              studies stay open to you either way.
+            </p>
+          </section>
+        ) : (
+          <aside className="sd-callout" role="note">
+            <strong>{entry.access === "premium" ? "A Premium case study." : "Keep reading with a free account."}</strong>
+            <p>
+              The full lesson
+              {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
+              {entry.java ? ", the Java reference code" : ""} and your notes and progress are
+              available once you sign in{entry.access === "premium" ? " with Premium" : ""}.
+            </p>
+            <button className="sd-button" onClick={() => openSignIn("lesson")}>
+              Sign in to read the full lesson
+            </button>
+          </aside>
+        )}
       </article>
     </div>
   );
@@ -625,7 +676,7 @@ export default function LessonPage() {
   const { ready } = useAcademy();
   const { catalog } = useAcademyContent();
   const entry = catalog!.lessons.find((l) => l.slug === slug);
-  const { lesson, error, locked, retry } = useLesson(entry);
+  const { lesson, error, locked, premium, retry } = useLesson(entry);
   if (!entry || lessonPath(entry) !== pathname.replace(/\/$/, ""))
     return (
       <div className="sd-empty">
@@ -633,7 +684,7 @@ export default function LessonPage() {
         <Link to="/system-design">Explore the published curriculum →</Link>
       </div>
     );
-  if (locked) return <LessonPreview entry={entry} />;
+  if (locked || premium) return <LessonPreview entry={entry} premium={premium} />;
   if (error)
     return (
       <div className="sd-empty" role="alert">

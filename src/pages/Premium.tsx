@@ -1,92 +1,253 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { useContent } from "@/app/ContentContext";
 import { usePremium } from "@/app/premium";
-import { Badge, Button, Panel } from "@/ui/kit";
-import { PageHeader } from "@/ui/PageHeader";
+import { LOWEST, PAYMENTS_LIVE, PLANS, PREMIUM_INCLUDES, inr, perMonth, saving, type Plan } from "@/app/plans";
+import type { CatalogEntry } from "@/content";
+import { cx } from "@/ui/kit";
 
-const FREE = [
-  "Every chapter and daily drill in the track",
-  "Real code in the editor, run against simulated production",
-  "The incident replay: watch your service step by step",
-  "Seeded variations, checkpoints and replay comparisons",
-  "Progress synced across your devices",
-  "Solutions with a written walkthrough (opening one before you solve means no points for that exercise)",
-];
+const BEST: Plan["id"] = "year";
 
-const PREMIUM = [
-  "AI coach: a three-rung hint ladder that never hands you the fix",
-  "Explain any step: why your service answered the way it did",
-  "Senior-engineer review once your solution passes",
-  "Premium tracks as they are released",
+const kindLabel = (e: CatalogEntry) => (e.kind === "lab" ? "Repository lab" : e.kind === "chapter" ? `Chapter ${e.number}` : "Drill");
+const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`);
+
+const FAQ: { q: string; a: string }[] = [
+  {
+    q: "Is this a subscription?",
+    a: "No. A pass is one payment for 1, 3 or 12 months of Premium. Nothing renews or charges you again. When you want more time, buy another pass and it starts where your current one ends, so you never lose days.",
+  },
+  {
+    q: "What happens when my pass ends?",
+    a: "Your account returns to the free plan. Your code, progress, notes and checkpoints stay exactly where they are, and Premium problems simply lock again until you renew.",
+  },
+  {
+    q: "How can I pay?",
+    a: "UPI, debit and credit cards, and net banking, through Razorpay. Archmotive never sees or stores your card details, and Razorpay sends you a receipt for every payment.",
+  },
+  {
+    q: "Can I get a refund?",
+    a: "Failed and duplicate charges are refunded automatically. The full refund policy is published on its own page before passes go on sale, and it is linked from checkout.",
+  },
+  {
+    q: "What stays free?",
+    a: "With a free account: Chapters 1 and 2, two drills, one repository lab incident, every Academy foundation lesson, and the URL shortener and parking lot case studies. Progress sync is free too.",
+  },
+  {
+    q: "How does the AI coach work?",
+    a: "It reads the problem, your code and your latest run, then hints one rung at a time without writing the fix for you. Your code and run are sent to Anthropic to write each reply; Archmotive stores only how many replies you used.",
+  },
+  {
+    q: "Are there usage limits?",
+    a: "Every account has generous fair-use limits on saving, runs and loading problems. They keep Archmotive fast and protect it from bots; normal practice never comes close.",
+  },
 ];
 
 export function Premium() {
   const { account, cloud, openSignIn } = useApp();
+  const { catalog } = useContent();
   const signedIn = !!account && !account.expired;
   const status = usePremium(signedIn ? account!.id : null);
 
+  const practice = useMemo(() => (catalog?.exercises ?? []).filter((e) => e.kind !== "kata").sort((a, b) => a.position - b.position), [catalog]);
+  const premiumProblems = practice.filter((e) => e.premium);
+  const free = (kind: CatalogEntry["kind"]) => practice.filter((e) => e.kind === kind && !e.premium).length;
+  const all = (kind: CatalogEntry["kind"]) => practice.filter((e) => e.kind === kind).length;
+
+  // Checkout arrives with payments (stage 4); until then a learner can ask to be told when passes open.
+  const cta = () => {
+    if (!cloud) return <p className="am-pass-note">Premium is part of the online version of Archmotive.</p>;
+    if (!signedIn)
+      return (
+        <button type="button" className="am-pass-cta" onClick={() => openSignIn("coach")}>
+          Sign in to get started
+        </button>
+      );
+    if (status.loading) return <p className="am-pass-note">Checking your plan…</p>;
+    if (status.interested) return <p className="am-pass-note" role="status">You will hear from us when passes open.</p>;
+    return (
+      <button type="button" className="am-pass-cta" onClick={status.registerInterest}>
+        Notify me when passes open
+      </button>
+    );
+  };
+
+  const rows: [string, string, string][] = [
+    ["Guided chapters", catalog ? `${free("chapter")} of ${all("chapter")}` : "Chapters 1–2", "All"],
+    ["Drills", catalog ? `${free("drill")} of ${all("drill")}` : "2", "All"],
+    ["Repository lab incidents", catalog ? `${free("lab")} of ${all("lab")}` : "1", "All"],
+    ["Academy foundations", "All", "All"],
+    ["Academy case studies", "URL shortener, parking lot", "All, as they are released"],
+    ["Solutions and editorials", "On free problems", "On every problem"],
+    ["AI coach", "—", "On every problem"],
+    ["New problems every month", "—", "Included"],
+    ["Progress synced across devices", "Included", "Included"],
+  ];
+
   return (
     <div className="am-app-page am-premium-page">
-      <PageHeader eyebrow="PREMIUM · EARLY ACCESS" title={<>A second pair <em>of eyes.</em></>} description="Practice stays free. Premium adds a coach that understands your code and your run, and reviews what you wrote once it passes. It is not on sale yet." />
-
-      <div className="am-plan-grid">
-        <Panel className="am-plan-card">
-          <span className="am-section-kicker">THE PRACTICE GROUND</span><h2>Free</h2><p className="am-plan-description">The full loop. Write, run, investigate and improve.</p>
-          <ul className="mt-3 space-y-1.5 text-sm">
-            {FREE.map((f) => (
-              <li key={f}>✓ {f}</li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel className="am-plan-card am-plan-featured">
-          <Badge tone="accent">Early access</Badge><h2>Premium</h2>
-          <p className="text-xs text-muted">Everything in Free, plus:</p>
-          <ul className="mt-3 space-y-1.5 text-sm">
-            {PREMIUM.map((f) => (
-              <li key={f}>✦ {f}</li>
-            ))}
-          </ul>
-          <div className="mt-5">
-            {!cloud ? (
-              <p className="text-xs text-muted">Premium is part of the online version of Archmotive.</p>
-            ) : !signedIn ? (
-              <Button variant="primary" onClick={() => openSignIn("coach")}>
-                Sign in to join early access
-              </Button>
-            ) : status.loading ? (
-              <p className="text-xs text-muted">Checking your plan…</p>
-            ) : status.premium ? (
-              <p role="status" className="rounded-md bg-ok-soft p-3 text-sm text-ok">
-                Premium is active on your account{status.validUntil ? ` until ${new Date(status.validUntil).toLocaleDateString()}` : ""}. Open any exercise and use the
-                Coach tab.
-              </p>
-            ) : status.interested ? (
-              <p role="status" className="rounded-md bg-ok-soft p-3 text-sm text-ok">
-                You are on the early-access list. We will switch Premium on for your account when your place comes up.
-              </p>
-            ) : (
-              <Button variant="primary" onClick={status.registerInterest}>
-                I'd use this: add me to early access
-              </Button>
-            )}
-          </div>
-        </Panel>
-      </div>
-
-      <Panel className="am-premium-explainer text-sm">
-        <h2 className="font-semibold">How the coach works</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-          <li>It sees the exercise, your code and your latest run, and cites the timeline steps it is talking about.</li>
-          <li>It is built to make you think: hints get more specific one rung at a time, and it will not write the fix for a failing exercise.</li>
-          <li>Up to 25 replies a day and 100 a month during early access.</li>
-          <li>Your code and run are sent to Anthropic to write each reply. Archmotive stores only how many replies you used, never your code or questions.</li>
-        </ul>
-        <p className="mt-3">
-          <Link to="/practice" className="text-accent underline">
-            Back to practice
-          </Link>
+      <section className="am-premium-hero" aria-labelledby="premium-title">
+        <span className="am-page-eyebrow">
+          <i />
+          ARCHMOTIVE PREMIUM
+        </span>
+        <h1 id="premium-title">
+          Every incident. <em>Every system.</em>
+        </h1>
+        <p>
+          Start free and build real confidence. When you want more, Premium opens every chapter, drill and repository lab, the full Academy case studies and the AI
+          coach, with new problems every month.
         </p>
-      </Panel>
+        {status.premium ? (
+          <p className="am-premium-active" role="status">
+            Premium is active on your account{status.validUntil ? ` until ${new Date(status.validUntil).toLocaleDateString()}` : ""}.{" "}
+            <Link to="/practice">Open the practice library →</Link>
+          </p>
+        ) : (
+          <div className="am-premium-hero-actions">
+            <a href="#plans" className="am-unlock-cta">
+              See plans, from {inr(LOWEST)} a month
+            </a>
+            <Link to="/practice?access=free" className="am-premium-secondary">
+              Start with the free problems →
+            </Link>
+          </div>
+        )}
+        {catalog && (
+          <dl className="am-premium-counts">
+            <div>
+              <dt>Problems in Premium</dt>
+              <dd>{premiumProblems.length}</dd>
+            </div>
+            <div>
+              <dt>Free to start</dt>
+              <dd>{practice.length - premiumProblems.length}</dd>
+            </div>
+            <div>
+              <dt>New problems</dt>
+              <dd>Monthly</dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      <section id="plans" className="am-premium-plans" aria-labelledby="plans-title">
+        <div className="am-premium-section-head">
+          <span className="am-section-kicker">CHOOSE A PASS</span>
+          <h2 id="plans-title">Pay once. Practise everything.</h2>
+          <p>One-time payment. No auto-renewal. Renew only if you want to.</p>
+        </div>
+        <div className="am-pass-grid">
+          {PLANS.map((plan) => {
+            const best = plan.id === BEST;
+            const off = saving(plan);
+            return (
+              <article key={plan.id} className={cx("am-pass", best && "is-best")} aria-labelledby={`pass-${plan.id}`}>
+                {best && <span className="am-pass-flag">Best value</span>}
+                <h3 id={`pass-${plan.id}`}>{plan.title}</h3>
+                <p className="am-pass-price">
+                  <strong>{inr(plan.rupees)}</strong>
+                  <span>one-time</span>
+                </p>
+                <p className="am-pass-month">
+                  {inr(perMonth(plan))} a month
+                  {off > 0 && <span className="am-pass-save">Save {off}%</span>}
+                </p>
+                <ul>
+                  <li>Premium for {plan.months === 1 ? "a full month" : `${plan.months} months`}</li>
+                  <li>No auto-renewal, nothing to cancel</li>
+                  <li>Time adds on if you renew early</li>
+                </ul>
+                {status.premium ? <p className="am-pass-note">Premium is active.</p> : cta()}
+              </article>
+            );
+          })}
+        </div>
+        <p className="am-premium-trust">
+          {PAYMENTS_LIVE ? "Payments secured by Razorpay" : "Passes open soon. Payments will run through Razorpay"} · UPI, cards and net banking
+        </p>
+      </section>
+
+      <section className="am-premium-compare" aria-labelledby="compare-title">
+        <div className="am-premium-section-head">
+          <span className="am-section-kicker">FREE AND PREMIUM</span>
+          <h2 id="compare-title">What each plan includes</h2>
+        </div>
+        <div className="am-compare-scroll">
+          <table className="am-compare">
+            <caption className="sr-only">Free and Premium plans compared</caption>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                <th scope="col">Free account</th>
+                <th scope="col">Premium</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([feature, freeValue, premiumValue]) => (
+                <tr key={feature}>
+                  <th scope="row">{feature}</th>
+                  <td>{freeValue}</td>
+                  <td>{premiumValue}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="am-premium-includes">
+          {PREMIUM_INCLUDES.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      </section>
+
+      {premiumProblems.length > 0 && (
+        <section className="am-premium-next" aria-labelledby="next-title">
+          <div className="am-premium-section-head">
+            <span className="am-section-kicker">WHAT YOU WILL PRACTISE NEXT</span>
+            <h2 id="next-title">Harder incidents, waiting for you</h2>
+          </div>
+          <ul>
+            {premiumProblems.slice(0, 6).map((e) => (
+              <li key={e.id}>
+                <Link to={href(e)}>
+                  <span aria-hidden="true">🔒</span>
+                  <span>
+                    <strong>{e.title}</strong>
+                    <small>
+                      {kindLabel(e)} · {e.minutes} min
+                    </small>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="am-premium-faq" aria-labelledby="faq-title">
+        <div className="am-premium-section-head">
+          <span className="am-section-kicker">QUESTIONS</span>
+          <h2 id="faq-title">Before you decide</h2>
+        </div>
+        {FAQ.map(({ q, a }) => (
+          <details key={q}>
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </section>
+
+      {!status.premium && (
+        <div className="am-premium-sticky">
+          <span>
+            From <strong>{inr(LOWEST)}</strong> a month
+          </span>
+          <a href="#plans" className="am-unlock-cta">
+            See plans
+          </a>
+        </div>
+      )}
     </div>
   );
 }

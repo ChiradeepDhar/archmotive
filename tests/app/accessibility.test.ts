@@ -10,6 +10,7 @@ import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CatalogEntry } from "@/content";
 
 vi.mock("@/landing/SceneExperience", () => ({ SceneExperience: () => h("div", null, "scene"), default: () => h("div", null, "scene") }));
 
@@ -67,5 +68,19 @@ describe("accessibility (axe-core)", () => {
   it("practice", async () => {
     const { Practice } = await import("@/pages/Practice");
     expect(await check("/practice", h(Practice))).toEqual([]);
+  });
+  it.each([
+    ["locked", "Unlock this problem with Premium"],
+    ["signin", "Sign in to open it"],
+    ["limit", "fair-use allowance"],
+  ] as const)("a problem that cannot open: %s", async (reason, text) => {
+    const { ContentGate } = await import("@/ui/ContentGate");
+    const { ContentUnavailableError, fairUseMessage } = await import("@/content/registry");
+    const entry = { id: "drill:vip", kind: "drill", slug: "vip", title: "VIP lounge", summary: "A Premium incident.", minutes: 10, premium: true } as CatalogEntry;
+    const message = reason === "limit" ? fairUseMessage("retry_after=3600") : reason === "signin" ? "Sign in to open this problem. It is free." : "This is a Premium problem.";
+    const gate = h(ContentGate, { entry, label: "Drill", back: { to: "/practice", text: "Back" }, error: new ContentUnavailableError(message, reason), retry: () => {} });
+    expect(await check("/m/vip", gate)).toEqual([]);
+    expect(container.textContent).toContain(text);
+    expect(!!container.querySelector('a[href="/premium"]')).toBe(reason === "locked");
   });
 });

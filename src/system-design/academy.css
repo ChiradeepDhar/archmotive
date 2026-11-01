@@ -2247,3 +2247,49 @@
     scroll-behavior: auto !important;
   }
 }
+.sd-premium-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--am-accent-soft);
+  color: var(--am-accent);
+  font: 600 9px var(--font-mono, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.sd-practise {
+  margin-top: 40px;
+  padding: 24px;
+  border: 1px solid var(--am-line);
+  border-radius: var(--am-radius-lg);
+  background: color-mix(in srgb, var(--am-accent-soft) 35%, var(--am-panel));
+}
+.sd-practise h2 {
+  font-size: 21px;
+  margin-top: 6px;
+}
+.sd-practise ul {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.sd-practise li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.sd-practise a {
+  color: var(--am-accent);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sd-practise small {
+  color: var(--am-muted);
+  font-size: 11px;
+}

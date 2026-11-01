@@ -37,8 +37,10 @@ build and grade (21 scenarios, 10 seeds, 622 grades) and CI requires an exact ma
 - `exercises`: the catalog, with a full-text `search` column, concepts, difficulty, premium flag and current
   revision. Readable by anyone when published.
 - `exercise_versions`: append-only revisions, so a saved run can always be re-graded against its exact scenario.
-  Free content is public; premium content needs `has_premium()`.
-- `content_modules`: kits, content-addressed.
+  Since migration 0020 no browser reads it directly: bodies come through `exercise_body(id, revision)` (migration
+  0019), which needs a signed-in learner, `has_premium()` for Premium exercises, and counts a fair-use load.
+- `content_modules`: content-addressed. Kits are public; a lab repository comes through `content_module(hash)`,
+  under the same rules as its exercise.
 - `exercise_solutions`: answer keys. No browser can read them (no grants at all); only the coach function does.
 - `content_publisher`: the CI role. It can add content and move catalog pointers, but cannot rewrite or delete a
   revision, and has no access to learner data. All of this is tested in `tests/db/content-rls.test.ts`.
@@ -52,8 +54,10 @@ build and grade (21 scenarios, 10 seeds, 622 grades) and CI requires an exact ma
 - **Egress.** Each exercise is downloaded once per device (about 10 to 30 KB) and each kit once per track. The free
   tier's 5 GB of monthly egress covers well over 100,000 first opens.
 - **Database size.** About 30 KB per revision. 500 MB holds well over 10,000 revisions.
-- **Next lever, still $0:** serve free revisions as static JSON from Cloudflare Pages (unlimited bandwidth) and keep
-  only premium content behind the database.
+- **Fair use (migration 0019):** every signed-in learner has daily and per-minute allowances for saves, runs,
+  checkpoints, lab submissions and content loads, and the site has a daily write ceiling. The values are rows in
+  `ops.limits`, changeable without a deploy. A refusal is SQLSTATE 54000 with a `retry_after` hint: sync keeps the
+  change on the device and retries then.
 
 ## Local development
 

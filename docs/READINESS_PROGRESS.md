@@ -24,6 +24,7 @@ Checks on the live site and production after each merge, newest first (2026).
 
 | Date | Release | Check | Result |
 |---|---|---|---|
+| 31 Oct | `e30d3ed`: stage 7 (#25), migration 0018; content #12 | Live site after deploy | `release.json` reports commit `e30d3ed` and migration `0018_katas`. On `main`, tests, the Cloudflare deploy, the smoke job (including the Python runner's headers) and the security scan passed. Content was re-pinned to `e30d3ed` and the three katas were published; the owner's screenshots on 1 Nov show them listed in Practice. A signed-in run in each language was not recorded. On 1 Nov the owner retired the Katas section (practice and Premium roadmap, stage 1). |
 | 31 Oct | `a0b22f7`: stage 6 (#24) | Live site after deploy | The live stylesheet carries the design tokens (`--am-radius-sm: 6px`, `--am-radius-md: 10px`, `--am-shadow-2`, `--am-focus`, `--am-duration-fast`) and the global `:focus-visible` rule. The homepage animation runs, including with reduced motion; Practice lists 15 items; a lesson preview loads from `archmotive-academy.pages.dev`. |
 | 31 Oct | `813df39`: stage 5 (#23), migration 0017 | Owner pages, signed in as the admin | The owner was assigned with `set_application_admin` (GitHub-linked account). Analytics shows the 10,000-event cap. Customers lists the account with join date, activity, access, XP and storage. Anonymous calls to `admin_customers` are refused (401). |
 | 31 Oct | Content #16, app variable `ACADEMY_CONTENT_URL` | Academy catalog on a fresh address | The stage 5 deploy was first blocked by `check-academy-source.mjs`: Cloudflare's edge still served pre-stage-1 bodies (`s-maxage=604800`) at exact URLs on `archmotive-academy-content.pages.dev`. The catalog moved to `archmotive-academy.pages.dev` (`noindex`; all 27 body paths 404, through the cache and from the origin) and the deploy passed. The owner then deleted the old project: its hostname and the deployments `f1abbf61` and `7f1bbc07` no longer resolve. |
@@ -258,3 +259,54 @@ Checks on the live site and production after each merge, newest first (2026).
 - **Owner:**
   - apply 0018 before merging the content PR, or publishing katas is refused;
   - after deploy, the smoke job checks the runner's headers on the live site.
+
+## Practice and Premium roadmap (1 Nov 2026)
+
+Practice is three formats only: chapters, drills and repository labs, each getting a language choice. Signed-in
+learners get five problems free; Premium opens the rest. Passes are prepaid, one-time and never auto-renew. Launch
+cost is ₹0.
+
+### Stage 1: simplify, gate, and the Premium page
+
+- **Free set:**
+  - Chapters 1 and 2;
+  - the drills `party-limits` and `webhook-storm`;
+  - the lab incident `harbour-seats-freed-twice`.
+
+  Everything else is Premium. In the Academy, the 13 foundations and the URL shortener and parking lot case
+  studies are free; ticket booking, scale from zero and distributed messaging are Premium.
+- **Migration `0019_premium_and_fair_use.sql` (additive):**
+  - `exercise_body(id, revision)` and `content_module(hash)`: a signed-in learner, `has_premium()` for Premium
+    content, and a counted load;
+  - `academy_releases.premium_hashes`: Premium is a property of a release, not of a content-addressed asset, and
+    `academy_asset()` checks the latest activated release that contains the asset;
+  - fair use: `ops.take_quota` with per-day and per-minute limits for drafts, runs, checkpoints, lab submissions and
+    loads, plus a site-wide daily write ceiling. All values are rows in `ops.limits`. Refusals are 54000 with a
+    `retry_after` hint and roll back their own count. Writes with no learner (jobs, the service role) are never
+    counted. Counters older than two days are pruned nightly.
+- **Migration `0020_close_direct_content_reads.sql`**, applied only after this app is live: no browser reads
+  `exercise_versions` directly, and `content_modules` lists kits only.
+- **App:**
+  - a Premium problem opens to its brief and an "Unlock with Premium" panel; signed-out visitors get a sign-in
+    prompt, and a learner past the fair-use allowance gets a clear message;
+  - Premium bodies are never cached on the device;
+  - sync pauses at the allowance and keeps every change on the device until it resets;
+  - Practice drops katas, adds a Free/Premium filter, badges, locks and an "unlock more" band; `/kata/...` opens
+    Practice;
+  - the Academy shows Premium lessons with a preview and the unlock panel, "Coming soon" for unreleased lessons, and
+    "Practise this" links;
+  - the Premium page shows the three passes (₹499, ₹899, ₹2,999), a Free vs Premium comparison, upcoming Premium
+    problems, questions and answers, and a sticky call to action on phones. Until payments (stage 4), signed-in
+    learners can ask to be told when passes open.
+- **Content repository:** Premium flags (catalog metadata only, so no new revisions); every lesson declares `access`
+  and its `practice` links; the Academy bundle lists Premium assets; katas are retired through `RETIRED_TRACKS`,
+  which unpublishes the `katas` track.
+- **Tests:**
+  - database: free and Premium bodies, repositories and lessons; anonymous refusal; daily, burst, load and site
+    limits; jobs never counted; counters closed to the API; pruning; no direct reads after 0020;
+  - app: sync pauses and resumes; axe on the Premium page and every gate state;
+  - content: exactly five free problems; Premium never in a body; katas retired; Premium lesson assets.
+- **Owner:**
+  - apply 0019, then merge the app PR;
+  - re-pin and merge the content PR, which publishes the flags and retires the katas;
+  - after the app is live, apply 0020.

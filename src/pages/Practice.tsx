@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { LEVEL_LABEL, type CatalogEntry } from "@/content";
 import { useApp } from "@/app/AppContext";
+import { usePremium } from "@/app/premium";
 import { forfeited } from "@/app/xp";
 import { useContent } from "@/app/ContentContext";
 import { isChapterUnlocked, isDrillUnlocked } from "@/app/progress";
@@ -26,11 +27,13 @@ export function Practice() {
  * so it is instant and works offline. Filters live in the URL, so a filtered list can be shared.
  */
 function PracticeInner() {
-  const { progress } = useApp();
+  const { progress, account } = useApp();
+  const { premium: hasPremium } = usePremium(account && !account.expired ? account.id : null);
   const { catalog, conceptTitle, entry } = useContent();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "lab" | "kata" | "all";
+  const kind = (params.get("kind") ?? "drill") as "drill" | "chapter" | "lab" | "all";
+  const access = (params.get("access") ?? "all") as "all" | "free" | "premium";
   const concept = params.get("concept") ?? "all";
   const difficulty = Number(params.get("difficulty") ?? 0);
   const status = (params.get("status") ?? "all") as "all" | "open" | "completed" | "locked";
@@ -46,16 +49,23 @@ function PracticeInner() {
   };
 
   const done = (e: CatalogEntry) =>
-    e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : e.kind === "lab" ? progress.labs?.[e.slug]?.status === "completed" : e.kind === "kata" ? progress.katas?.[e.slug]?.status === "completed" : progress.drills[e.slug]?.status === "completed";
+    e.kind === "chapter" ? progress.chapters[e.number!]?.status === "completed" : e.kind === "lab" ? progress.labs?.[e.slug]?.status === "completed" : progress.drills[e.slug]?.status === "completed";
   // Labs stand alone: open to everyone from the start.
-  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || e.kind === "kata" || isDrillUnlocked(progress, e));
-  const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : e.kind === "kata" ? `/kata/${e.slug}` : `/m/${e.id}`);
+  const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || isDrillUnlocked(progress, e));
+  /** Premium, and this learner does not have it: listed with its summary, opened with an unlock panel. */
+  const gated = (e: CatalogEntry) => e.premium && !hasPremium;
+  const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`);
+  // Katas are retired; until the content repo unpublishes them they are simply not listed.
+  const practice = useMemo(() => (catalog?.exercises ?? []).filter((e) => e.kind !== "kata"), [catalog]);
+  const premiumCount = practice.filter((e) => e.premium).length;
+  const freeCount = practice.length - premiumCount;
 
   const rows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const text = (e: CatalogEntry) => `${e.title} ${e.summary} ${e.concepts.map(conceptTitle).join(" ")}`.toLowerCase();
-    const list = (catalog?.exercises ?? [])
+    const list = practice
       .filter((e) => kind === "all" || e.kind === kind)
+      .filter((e) => access === "all" || e.premium === (access === "premium"))
       .filter((e) => concept === "all" || e.concepts.includes(concept))
       .filter((e) => !difficulty || e.difficulty === difficulty)
       .filter((e) => (status === "all" ? true : status === "completed" ? done(e) : status === "locked" ? !open(e) : open(e) && !done(e)))
@@ -67,25 +77,40 @@ function PracticeInner() {
     };
     return list.sort(by[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog, q, kind, concept, difficulty, status, sort, progress]);
+  }, [practice, q, kind, access, concept, difficulty, status, sort, progress]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const current = Math.min(page, pages - 1);
   const shown = rows.slice(current * PAGE, current * PAGE + PAGE);
   const solved = rows.filter(done).length;
   const select = "am-field";
-  const available = rows.filter((e) => open(e) && !done(e)).length;
+  const available = rows.filter((e) => open(e) && !gated(e) && !done(e)).length;
   const matchingConcepts = new Set(rows.flatMap((e) => e.concepts)).size;
 
   return (
     <div className="am-app-page am-practice-page">
-      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Short incidents, full repository labs and design katas. Working code. Each drill opens after the chapter that introduces its concept; labs and katas are open from the start." />
+      <PageHeader eyebrow="THE PRACTICE LIBRARY" title={<>Build better <em>instincts.</em></>} description="Guided chapters, short drills and full repository labs, all with working code. Each drill opens after the chapter that introduces its concept; labs are open from the start." />
       <div className="am-stat-grid">
         <StatCard label="Matching incidents" value={rows.length} detail="Chapters, drills and labs in your selection" />
         <StatCard label="Ready to practise" value={available} detail="Unlocked and waiting for your next fix" tone="apricot" />
         <StatCard label="Completed" value={solved} detail="In your current selection" tone="ice" />
         <StatCard label="Concepts to explore" value={matchingConcepts} detail="Engineering ideas behind the incidents" />
       </div>
+
+      {!hasPremium && premiumCount > 0 && (
+        <section className="am-unlock-band" aria-labelledby="unlock-band-title">
+          <div>
+            <span className="am-section-kicker">
+              {freeCount} FREE · {premiumCount} MORE WITH PREMIUM
+            </span>
+            <h2 id="unlock-band-title">Start free. Go further when you are ready.</h2>
+            <p>The free problems are yours to keep with a free account. Premium opens every chapter, drill and repository lab, with new incidents every month.</p>
+          </div>
+          <Link to="/premium" className="am-unlock-cta">
+            See Premium plans
+          </Link>
+        </section>
+      )}
 
       <div className="am-filter-panel">
         <div className="am-section-heading-row"><div><span className="am-section-kicker">FIND YOUR NEXT CHALLENGE</span><h2>Make practice your own</h2></div><Button size="sm" variant="ghost" disabled={params.size === 0} onClick={() => setParams(new URLSearchParams(), { replace: true })}>Reset filters ↺</Button></div>
@@ -100,8 +125,15 @@ function PracticeInner() {
             <option value="drill">Drills</option>
             <option value="chapter">Chapters</option>
             <option value="lab">Repository labs</option>
-            <option value="kata">Katas (TS, JS, Python)</option>
             <option value="all">Everything</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Access
+          <select className={select} value={access} onChange={(e) => set("access", e.target.value)}>
+            <option value="all">Free and Premium</option>
+            <option value="free">Free</option>
+            <option value="premium">Premium</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
@@ -163,15 +195,16 @@ function PracticeInner() {
           <tbody className="divide-y divide-line">
             {shown.map((e) => {
               const unlocked = open(e);
+              const locked = gated(e);
               const completed = done(e);
               const needs = e.prerequisite ? entry(`ch${e.prerequisite}`) : undefined;
               return (
-                <tr key={e.id} className={cx("align-top", !unlocked && "am-library-locked text-muted", completed && "am-library-completed")}>
+                <tr key={e.id} className={cx("align-top", (!unlocked || locked) && "am-library-locked", !unlocked && "text-muted", completed && "am-library-completed")}>
                   <td className="px-3 py-2.5">
                     <span className="inline-flex items-center gap-1.5 text-xs">
                       <StatusIcon status={completed ? "passed" : "idle"} />
-                      <span className="sr-only">{completed ? "Completed" : unlocked ? "To do" : "Locked"}</span>
-                      {!unlocked && <span aria-hidden="true">🔒</span>}
+                      <span className="sr-only">{completed ? "Completed" : locked ? "Premium" : unlocked ? "To do" : "Locked"}</span>
+                      {(!unlocked || locked) && <span aria-hidden="true">🔒</span>}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
@@ -179,10 +212,9 @@ function PracticeInner() {
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
                     {e.kind === "lab" && <Badge className="ml-2">Repository lab</Badge>}
-                    {e.kind === "kata" && <Badge className="ml-2">Kata</Badge>}
-                    {e.premium && <Badge tone="accent" className="ml-2">Premium</Badge>}
+                    {e.premium ? <Badge tone="accent" className="ml-2">Premium</Badge> : !hasPremium && <Badge tone="ok" className="ml-2">Free</Badge>}
                     {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
-                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked || locked ? e.summary : `Unlocks after chapter ${e.prerequisite}${needs ? `, ${needs.title}` : ""}.`}</p>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1">

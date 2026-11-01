@@ -16,6 +16,10 @@ then comes from the browser cache (7 days).
 
 ## Katas
 
+**Retired from Practice on 1 Nov 2026.** Practice is chapters, drills and repository labs, each getting a language
+choice (practice and Premium roadmap, stage 5). The runtime below stays, because stage 5 reuses its Python sandbox
+for drills; old `/kata/...` links open Practice.
+
 A kata is a small object-design problem with one class to implement. Its scenarios are
 language-neutral data (`src/engine/kata/types.ts`), so one set checks every language:
 
