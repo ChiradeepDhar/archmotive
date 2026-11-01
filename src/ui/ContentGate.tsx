@@ -40,7 +40,7 @@ export function ContentGate({ entry, label, back, error, retry }: { entry: Catal
         </section>
       ) : error.reason === "signin" ? (
         <div role="status" className="mt-5 rounded-md border border-line bg-panel p-4">
-          <p>{error.message}</p>
+          <p>{entry.premium ? "Sign in to open this problem. It is part of Premium." : "Sign in to open this problem. It is free with an account."}</p>
           <Button size="sm" variant="primary" className="mt-3" onClick={() => openSignIn("open")}>
             Sign in to open it
           </Button>

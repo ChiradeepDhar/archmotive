@@ -105,9 +105,11 @@ export function fairUseMessage(hint?: string | null): string {
 type RpcError = { message: string; code?: string; hint?: string | null };
 
 /** Turns a refusal from exercise_body / content_module into what the page shows; null means Premium. */
-function refusal(error: RpcError): null {
+function refusal(error: RpcError, status: number): null {
+  // 401: no signed-in learner. Visitors may not call these functions at all (0019 grants them to
+  // signed-in learners only), so the API refuses before the function's own sign-in check (28000).
+  if (status === 401 || error.code === "28000") throw new ContentUnavailableError("Sign in to open this problem.", "signin");
   if (error.code === "42501") return null;
-  if (error.code === "28000") throw new ContentUnavailableError("Sign in to open this problem. It is free.", "signin");
   if (error.code === "54000") throw new ContentUnavailableError(fairUseMessage(error.hint), "limit");
   if (error.code === "P0002") throw new ContentUnavailableError("This problem is not available.", "missing");
   throw new Error(error.message);
@@ -138,17 +140,17 @@ export function supabaseContent(): ContentSource | null {
     },
     // Bodies come through exercise_body(): signed in, Premium-checked and counted (migration 0019).
     async exercise(id, revision) {
-      const { data, error } = await sb.rpc("exercise_body", { p_id: id, p_revision: revision });
-      if (error) return refusal(error);
+      const { data, error, status } = await sb.rpc("exercise_body", { p_id: id, p_revision: revision });
+      if (error) return refusal(error, status);
       const r = data as { exercise_id: string; revision: number; kit_hash: string; body: ExerciseRecord["body"]; scenario_source: string } | null;
       return r && { id: r.exercise_id, revision: r.revision, kitHash: r.kit_hash, body: r.body, scenarioSource: r.scenario_source };
     },
     async module(hash, kind = "kit") {
       if (kind === "kit") return (check(await sb.from("content_modules").select("source").eq("hash", hash).single()) as { source: string }).source;
-      const { data, error } = await sb.rpc("content_module", { p_hash: hash });
+      const { data, error, status } = await sb.rpc("content_module", { p_hash: hash });
       if (error) {
-        if (error.code === "42501") throw new ContentUnavailableError("This is a Premium problem.", "locked");
-        refusal(error);
+        if (status !== 401 && error.code === "42501") throw new ContentUnavailableError("This is a Premium problem.", "locked");
+        refusal(error, status);
       }
       return data as string;
     },
