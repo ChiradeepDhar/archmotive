@@ -45,6 +45,10 @@ create table ops.quota_site (
   writes bigint not null default 0 check (writes >= 0)
 );
 revoke all on ops.quota_usage, ops.quota_site from public, anon, authenticated;
+-- The ops schema is already closed to the API (migration 0012). Row-level security with no policies
+-- is a second lock; the security-definer functions below own these tables and are not affected.
+alter table ops.quota_usage enable row level security;
+alter table ops.quota_site enable row level security;
 
 -- Counts one use of a bucket for a learner, or refuses with 54000. A refusal rolls back its own
 -- increment, so the counters never pass the limits.
