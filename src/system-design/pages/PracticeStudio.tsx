@@ -326,6 +326,7 @@ function Interview({
     lesson,
     error: lessonError,
     locked: lessonLocked,
+    premium: lessonPremium,
     retry: retryLesson,
   } = useLesson(reference);
   const { openSignIn } = useApp();
@@ -488,6 +489,11 @@ function Interview({
           <p role="note">
             Guided and expert practice follow the full reference lesson.{" "}
             <button onClick={() => openSignIn("lesson")}>Sign in to continue</button>
+          </p>
+        ) : lessonPremium ? (
+          <p role="note">
+            🔒 Guided and expert practice for this case study are part of Premium. Timed practice stays open.{" "}
+            <Link to="/premium">See Premium plans</Link>
           </p>
         ) : lessonError ? (
           <p role="alert">

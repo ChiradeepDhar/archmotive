@@ -478,3 +478,31 @@
   .am-premium-sticky strong { color: var(--am-ink); }
   .am-premium-sticky .am-unlock-cta { width: auto; min-height: 38px; margin-top: 0; padding: 0 18px; }
 }
+
+/* Premium glimpse: Premium stays visible, behind frosted glass, with what opens it on top. The blurred
+   layer is placeholder shapes only; Premium content never reaches a browser that may not open it. */
+.am-content-state.am-gate { max-width: 880px; }
+.am-glimpse { display: grid; margin-top: 26px; border: 1px solid var(--am-line); border-radius: var(--am-radius-xl); overflow: hidden; background: color-mix(in srgb,var(--am-panel-2) 60%,var(--am-panel)); isolation: isolate; }
+.am-glimpse > * { grid-area: 1 / 1; }
+.am-glimpse-mock { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr); gap: 16px; padding: 22px; min-height: 380px; filter: blur(5px); opacity: .7; user-select: none; pointer-events: none; }
+.am-glimpse-pane { border-radius: var(--am-radius-md); background: var(--am-panel); padding: 18px; }
+.am-glimpse-pane b { display: block; width: 46%; height: 13px; border-radius: 6px; background: color-mix(in srgb,var(--am-ink) 45%,transparent); }
+.am-glimpse-pane i { display: block; height: 8px; margin-top: 13px; border-radius: 6px; background: color-mix(in srgb,var(--am-ink) 16%,transparent); }
+.am-glimpse-pane.is-code { background: color-mix(in srgb,var(--am-bg) 80%,var(--am-panel)); }
+.am-glimpse-pane.is-code i:nth-child(3n+1) { background: color-mix(in srgb,var(--am-accent) 45%,transparent); }
+.am-glimpse-pane.is-code i:nth-child(3n+2) { background: color-mix(in srgb,var(--am-ice) 45%,transparent); }
+.am-glimpse-pane.is-code i:nth-child(3n) { background: color-mix(in srgb,var(--am-apricot) 45%,transparent); }
+.am-glimpse-card { z-index: 1; display: grid; place-items: center; padding: 32px 20px; background: linear-gradient(180deg,color-mix(in srgb,var(--am-panel) 10%,transparent),color-mix(in srgb,var(--am-panel) 55%,transparent)); }
+.am-glimpse .am-unlock { width: min(100%,480px); margin-top: 0; backdrop-filter: blur(6px); box-shadow: 0 24px 60px -30px color-mix(in srgb,var(--am-ink) 60%,transparent); }
+.am-glimpse .am-unlock .am-premium-secondary { font-size: 13px; }
+
+/* Practice: Premium rows read as part of the library, marked with a soft accent edge. */
+.am-library-premium { background: linear-gradient(90deg,color-mix(in srgb,var(--am-accent-soft) 55%,transparent),transparent 65%); }
+.am-library-premium td:first-child { box-shadow: inset 3px 0 color-mix(in srgb,var(--am-accent) 70%,transparent); }
+
+@media (max-width: 640px) {
+  .am-content-state.am-gate { margin: 20px 12px; padding: 20px 16px; }
+  .am-glimpse-mock { grid-template-columns: 1fr; min-height: 300px; padding: 14px; }
+  .am-glimpse-pane.is-code { display: none; }
+  .am-glimpse-card { padding: 22px 12px; }
+}

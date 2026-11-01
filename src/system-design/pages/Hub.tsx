@@ -39,7 +39,7 @@ function LessonCard({ lesson }: { lesson: LessonSummary }) {
       </span>
       <h3>
         {lesson.title}
-        {lesson.access === "premium" && <span className="sd-premium-badge">Premium</span>}
+        {lesson.access === "premium" && <span className="sd-premium-badge">🔒 Premium</span>}
       </h3>
       <p>{lesson.summary}</p>
       <div className="sd-tags">

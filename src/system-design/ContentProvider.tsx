@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useApp } from "@/app/AppContext";
+import { PREVIEW_FREE_PLAN } from "@/app/preview";
 import { supabase } from "@/app/supabase";
 import { fairUseMessage } from "@/content/registry";
 import {
@@ -109,6 +110,8 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
   const loadLesson = useCallback(
     async (entry: LessonSummary) => {
       if (!base) throw new Error("Course library unavailable.");
+      // Previewing the free plan locally (dev only): Premium lessons are refused, as the database refuses them.
+      if (PREVIEW_FREE_PLAN && !cloud && entry.access === "premium") throw new PremiumRequiredError();
       try {
         return await readLesson(entry, access);
       } catch (original) {
@@ -130,7 +133,7 @@ export function AcademyContentProvider({ children }: { children: ReactNode }) {
         return lesson;
       }
     },
-    [base, access],
+    [base, access, cloud],
   );
   const loadCode = useCallback(
     (asset: CodeAsset) => {
