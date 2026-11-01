@@ -6,6 +6,7 @@
 // - a lesson is Premium by its latest activated release, not by its asset;
 // - after 0020, bodies and repositories are no longer readable directly.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { migratedDb, runAs, type Role } from "./harness";
@@ -169,6 +170,37 @@ describe("fair use", () => {
     await db.query("select ops.prune_quota()");
     const r = await db.query("select 1 from ops.quota_usage where day < current_date - 2");
     expect(r.rows).toHaveLength(0);
+  });
+});
+
+describe("0020 on a database whose read policies have other names", () => {
+  it("removes every visitor and learner read policy by what it is, keeps the publisher's, and can run twice", async () => {
+    const old = await migratedDb("0019_premium_and_fair_use.sql");
+    try {
+      // As production was: the single read policy from 0002, under its original name, plus a stray one.
+      await old.exec(`
+        drop policy "Visitors read free published content" on public.exercise_versions;
+        drop policy "Learners read free content, and premium content with an entitlement" on public.exercise_versions;
+        create policy "Free content is public; premium content needs an entitlement" on public.exercise_versions for select to anon, authenticated using (true);
+        create policy "Anyone reads modules" on public.content_modules for select using (true);
+      `);
+      const sql = readFileSync(new URL("../../supabase/migrations/0020_close_direct_content_reads.sql", import.meta.url), "utf8");
+      await old.exec(sql);
+      await old.exec(sql);
+      const left = await old.query<{ tablename: string; policyname: string }>(
+        `select tablename, policyname from pg_policies where schemaname = 'public' and tablename in ('exercise_versions', 'content_modules') order by 1, 2`,
+      );
+      expect(left.rows).toEqual([
+        { tablename: "content_modules", policyname: "Kits are public" },
+        { tablename: "content_modules", policyname: "Publisher adds modules" },
+        { tablename: "content_modules", policyname: "Publisher reads modules" },
+        { tablename: "exercise_versions", policyname: "Publisher adds versions" },
+        { tablename: "exercise_versions", policyname: "Publisher reads versions" },
+      ]);
+      await expect(runAs(old, "anon", null, () => old.query("select 1 from public.exercise_versions"))).rejects.toThrow(/permission denied/);
+    } finally {
+      await old.close();
+    }
   });
 });
 
