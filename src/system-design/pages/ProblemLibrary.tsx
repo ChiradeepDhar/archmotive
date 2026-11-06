@@ -5,6 +5,7 @@ import { problemMatches, problemProgressId } from "../pilot-model";
 import { lessonPath } from "../catalog";
 import type { DesignProblem } from "../types";
 import { CourseFaq, CourseIntro } from "../components/CourseIntro";
+import { PremiumBadge } from "../components/PremiumBadge";
 export function ProblemCard({
   problem: p,
   list = false,
@@ -46,7 +47,7 @@ export function ProblemCard({
               ? "Lesson available"
               : "Coming soon"}
         </small>
-        {lesson?.access === "premium" && <span className="sd-premium-badge">🔒 Premium</span>}
+        {lesson?.access === "premium" && <PremiumBadge />}
         <h3>
           <Link to={`/system-design/problems/${p.id}`}>{p.title}</Link>
         </h3>

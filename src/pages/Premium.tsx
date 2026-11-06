@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
 import { useContent } from "@/app/ContentContext";
+import { useOpenAccess } from "@/app/openAccess";
 import { usePremium } from "@/app/premium";
 import { LOWEST, PAYMENTS_LIVE, PLANS, PREMIUM_INCLUDES, inr, perMonth, saving, type Plan } from "@/app/plans";
 import type { CatalogEntry } from "@/content";
@@ -48,6 +49,8 @@ export function Premium() {
   const { catalog } = useContent();
   const signedIn = !!account && !account.expired;
   const status = usePremium(signedIn ? account!.id : null);
+  // Open access (migration 0021): Premium content is free for now; the passes stay on show.
+  const freeNow = useOpenAccess() && !status.premium;
 
   const practice = useMemo(() => (catalog?.exercises ?? []).filter((e) => e.kind !== "kata").sort((a, b) => a.position - b.position), [catalog]);
   const premiumProblems = practice.filter((e) => e.premium);
@@ -102,6 +105,11 @@ export function Premium() {
           <p className="am-premium-active" role="status">
             Premium is active on your account{status.validUntil ? ` until ${new Date(status.validUntil).toLocaleDateString()}` : ""}.{" "}
             <Link to="/practice">Open the practice library →</Link>
+          </p>
+        ) : freeNow ? (
+          <p className="am-premium-active" role="status">
+            Premium is free for now: every chapter, drill, repository lab and case study opens with a free account, for a limited time.{" "}
+            <Link to="/practice?access=premium">Try a Premium problem →</Link>
           </p>
         ) : (
           <div className="am-premium-hero-actions">
@@ -205,13 +213,13 @@ export function Premium() {
         <section className="am-premium-next" aria-labelledby="next-title">
           <div className="am-premium-section-head">
             <span className="am-section-kicker">WHAT YOU WILL PRACTISE NEXT</span>
-            <h2 id="next-title">Harder incidents, waiting for you</h2>
+            <h2 id="next-title">{freeNow ? "Harder incidents, open now" : "Harder incidents, waiting for you"}</h2>
           </div>
           <ul>
             {premiumProblems.slice(0, 6).map((e) => (
               <li key={e.id}>
                 <Link to={href(e)}>
-                  <span aria-hidden="true">🔒</span>
+                  <span aria-hidden="true">{freeNow ? "→" : "🔒"}</span>
                   <span>
                     <strong>{e.title}</strong>
                     <small>

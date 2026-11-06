@@ -10,6 +10,7 @@ import {
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
 import { useContent } from "@/app/ContentContext";
+import { FREE_FOR_NOW, useOpenAccess } from "@/app/openAccess";
 import { PLANS, PREMIUM_INCLUDES, inr } from "@/app/plans";
 import type { CatalogEntry } from "@/content";
 import { useAcademy } from "../state";
@@ -592,6 +593,7 @@ function LessonExperience({ lesson }: { lesson: Lesson }) {
 /** Links from a lesson to the practice problems that put it to work in real code. */
 function PractiseThis({ ids }: { ids?: string[] }) {
   const { entry } = useContent();
+  const openAccess = useOpenAccess();
   const items = (ids ?? []).map(entry).filter((e): e is CatalogEntry => !!e);
   if (!items.length) return null;
   return (
@@ -606,7 +608,7 @@ function PractiseThis({ ids }: { ids?: string[] }) {
             </Link>
             <small>
               {e.kind === "lab" ? "Repository lab" : e.kind === "chapter" ? "Chapter" : "Drill"} · {e.minutes} min ·{" "}
-              {e.premium ? "Premium" : "Free"}
+              {e.premium ? (openAccess ? FREE_FOR_NOW : "Premium") : "Free"}
             </small>
           </li>
         ))}
@@ -620,6 +622,9 @@ function PractiseThis({ ids }: { ids?: string[] }) {
  */
 function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premium?: boolean }) {
   const { openSignIn } = useApp();
+  // Open access (migration 0021): a Premium case study only needs an account, like a free one.
+  const openAccess = useOpenAccess();
+  const paid = entry.access === "premium" && !openAccess;
   const rest = (entry.outline ?? []).filter((t) => t !== entry.preview?.title);
   return (
     <div className="sd-lesson-page">
@@ -697,10 +702,12 @@ function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premi
             ) : (
               <section className="am-unlock" role="note" aria-labelledby="lesson-signin">
                 <h2 id="lesson-signin">
-                  {entry.access === "premium" ? (
+                  {paid ? (
                     <>
                       <span aria-hidden="true">🔒 </span>A Premium case study
                     </>
+                  ) : entry.access === "premium" ? (
+                    "A Premium case study, free for now"
                   ) : (
                     "Keep reading with a free account"
                   )}
@@ -709,12 +716,12 @@ function LessonPreview({ entry, premium = false }: { entry: LessonSummary; premi
                   The full lesson
                   {entry.questionCount ? `, ${entry.questionCount} interview questions` : ""}
                   {entry.java ? ", the Java reference code" : ""} and your notes and progress open once you sign in
-                  {entry.access === "premium" ? " with Premium" : ""}.
+                  {paid ? " with Premium" : ""}.{!paid && entry.access === "premium" ? " Free with an account for a limited time." : ""}
                 </p>
                 <button className="am-unlock-cta" onClick={() => openSignIn("lesson")}>
                   Sign in to read the full lesson
                 </button>
-                {entry.access === "premium" && (
+                {paid && (
                   <Link to="/premium" className="am-premium-secondary ml-4">
                     See Premium plans →
                   </Link>

@@ -3,6 +3,7 @@ import { useAcademy } from "../state";
 import { lessonPath, searchLessons } from "../catalog";
 import { useAcademyContent } from "../ContentProvider";
 import ArchitectureHero from "../components/ArchitectureHero";
+import { PremiumBadge } from "../components/PremiumBadge";
 import type { LessonSummary } from "../types";
 import ProblemLibrary, { ProblemCard } from "./ProblemLibrary";
 
@@ -39,7 +40,7 @@ function LessonCard({ lesson }: { lesson: LessonSummary }) {
       </span>
       <h3>
         {lesson.title}
-        {lesson.access === "premium" && <span className="sd-premium-badge">🔒 Premium</span>}
+        {lesson.access === "premium" && <PremiumBadge />}
       </h3>
       <p>{lesson.summary}</p>
       <div className="sd-tags">
