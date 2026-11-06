@@ -1,6 +1,7 @@
 // The top of the HLD and LLD pages: the course at a glance, the three steps, and how every problem is
 // broken down (docs/ACADEMY_FORMAT.md). The problem library follows it.
 import { Link } from "react-router-dom";
+import { useOpenAccess } from "@/app/openAccess";
 import { lessonPath } from "../catalog";
 import { problemMatches } from "../pilot-model";
 import type { AcademyCatalog } from "../types";
@@ -132,6 +133,8 @@ export function CourseIntro({ catalog, track }: { catalog: AcademyCatalog; track
 }
 
 export function CourseFaq({ track }: { track: "HLD" | "LLD" }) {
+  // Open access (migration 0021): say so where learners ask what is free.
+  const openAccess = useOpenAccess();
   return (
     <section className="sd-course-faq" aria-labelledby="course-faq">
       <span id="course-faq" className="sd-section-label">
@@ -140,7 +143,10 @@ export function CourseFaq({ track }: { track: "HLD" | "LLD" }) {
       {FAQ[track].map(([q, a]) => (
         <details key={q}>
           <summary>{q}</summary>
-          <p>{a}</p>
+          <p>
+            {a}
+            {openAccess && q === "What is free?" ? " For a limited time, every Premium case study is free with an account too." : ""}
+          </p>
         </details>
       ))}
     </section>

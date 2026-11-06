@@ -3,6 +3,7 @@
 import { createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useContent } from "@/app/ContentContext";
+import { FREE_FOR_NOW, useOpenAccess } from "@/app/openAccess";
 import type { CatalogEntry } from "@/content";
 import type { Diagram, Lesson, Section } from "../types";
 
@@ -147,6 +148,7 @@ export function TakeawayBlocks({ section }: { section: Section }) {
 
 function BreakIt({ ids }: { ids: string[] }) {
   const { entry } = useContent();
+  const openAccess = useOpenAccess();
   const items = ids.map(entry).filter((e): e is CatalogEntry => !!e);
   if (!items.length) return null;
   return (
@@ -159,7 +161,7 @@ function BreakIt({ ids }: { ids: string[] }) {
             <Link to={e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`}>
               {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
             </Link>
-            <small>{e.premium ? "🔒 Premium" : "Free"}</small>
+            <small>{e.premium ? (openAccess ? FREE_FOR_NOW : "🔒 Premium") : "Free"}</small>
           </li>
         ))}
       </ul>

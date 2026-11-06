@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "@/app/AppContext";
+import { FREE_FOR_NOW, useOpenAccess } from "@/app/openAccess";
 import { PLANS, PREMIUM_INCLUDES, inr } from "@/app/plans";
 import type { CatalogEntry } from "@/content";
 import type { ContentUnavailableError } from "@/content/registry";
@@ -60,6 +61,9 @@ export function UnlockPanel({ title }: { title: string }) {
 
 export function ContentGate({ entry, label, back, error, retry }: { entry: CatalogEntry; label: string; back: { to: string; text: string }; error: ContentUnavailableError; retry: () => void }) {
   const { openSignIn } = useApp();
+  // Open access (migration 0021): a Premium problem only needs an account, like a free one.
+  const openAccess = useOpenAccess();
+  const paid = entry.premium && !openAccess;
   const glimpse = error.reason === "locked" || error.reason === "signin";
   return (
     <div className={glimpse ? "am-content-state am-gate" : "am-content-state text-sm"}>
@@ -67,7 +71,7 @@ export function ContentGate({ entry, label, back, error, retry }: { entry: Catal
         {label}
         {entry.premium && (
           <Badge tone="accent" className="ml-2 align-middle">
-            Premium
+            {paid ? "Premium" : FREE_FOR_NOW}
           </Badge>
         )}
       </p>
@@ -82,14 +86,18 @@ export function ContentGate({ entry, label, back, error, retry }: { entry: Catal
       ) : error.reason === "signin" ? (
         <Glimpse>
           <section className="am-unlock" role="status" aria-labelledby="signin-title">
-            <h2 id="signin-title">{entry.premium ? "A Premium problem" : "Free with an account"}</h2>
+            <h2 id="signin-title">{paid ? "A Premium problem" : entry.premium ? "Free for now with an account" : "Free with an account"}</h2>
             <p className="mt-2 text-sm">
-              {entry.premium ? "Sign in to open this problem. It is part of Premium." : "Sign in to open this problem. It is free with an account."}
+              {paid
+                ? "Sign in to open this problem. It is part of Premium."
+                : entry.premium
+                  ? "Sign in to open this problem. It is part of Premium, and free with an account for a limited time."
+                  : "Sign in to open this problem. It is free with an account."}
             </p>
             <Button variant="primary" className="mt-4" onClick={() => openSignIn("open")}>
               Sign in to open it
             </Button>
-            {entry.premium && (
+            {paid && (
               <Link to="/premium" className="am-premium-secondary ml-4">
                 See Premium plans →
               </Link>

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { LEVEL_LABEL, type CatalogEntry } from "@/content";
 import { useApp } from "@/app/AppContext";
+import { FREE_FOR_NOW, useOpenAccess } from "@/app/openAccess";
 import { usePremium } from "@/app/premium";
 import { forfeited } from "@/app/xp";
 import { useContent } from "@/app/ContentContext";
@@ -29,6 +30,8 @@ export function Practice() {
 function PracticeInner() {
   const { progress, account } = useApp();
   const { premium: hasPremium } = usePremium(account && !account.expired ? account.id : null);
+  // Open access (migration 0021): Premium stays labelled, but nothing is locked.
+  const openAccess = useOpenAccess();
   const { catalog, conceptTitle, entry } = useContent();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
@@ -53,7 +56,7 @@ function PracticeInner() {
   // Labs stand alone: open to everyone from the start.
   const open = (e: CatalogEntry) => (e.kind === "chapter" ? isChapterUnlocked(progress, e.number!) : e.kind === "lab" || isDrillUnlocked(progress, e));
   /** Premium, and this learner does not have it: listed with its summary, opened with an unlock panel. */
-  const gated = (e: CatalogEntry) => e.premium && !hasPremium;
+  const gated = (e: CatalogEntry) => e.premium && !hasPremium && !openAccess;
   const href = (e: CatalogEntry) => (e.kind === "lab" ? `/lab/${e.slug}` : `/m/${e.id}`);
   // Katas are retired; until the content repo unpublishes them they are simply not listed.
   const practice = useMemo(() => (catalog?.exercises ?? []).filter((e) => e.kind !== "kata"), [catalog]);
@@ -97,7 +100,21 @@ function PracticeInner() {
         <StatCard label="Concepts to explore" value={matchingConcepts} detail="Engineering ideas behind the incidents" />
       </div>
 
-      {!hasPremium && premiumCount > 0 && (
+      {!hasPremium && premiumCount > 0 && openAccess && (
+        <section className="am-unlock-band" aria-labelledby="unlock-band-title">
+          <div>
+            <span className="am-section-kicker">
+              ALL {practice.length} OPEN · PREMIUM FREE FOR NOW
+            </span>
+            <h2 id="unlock-band-title">Everything is open. Practise all of it.</h2>
+            <p>For a limited time, every chapter, drill and repository lab is free with an account, Premium included. Premium problems stay marked, so you know what passes will include.</p>
+          </div>
+          <Link to="/practice?access=premium" className="am-unlock-cta">
+            Try a Premium problem
+          </Link>
+        </section>
+      )}
+      {!hasPremium && premiumCount > 0 && !openAccess && (
         <section className="am-unlock-band" aria-labelledby="unlock-band-title">
           <div>
             <span className="am-section-kicker">
@@ -213,7 +230,7 @@ function PracticeInner() {
                       {e.kind === "chapter" ? `Chapter ${e.number}: ${e.title}` : e.title}
                     </Link>
                     {e.kind === "lab" && <Badge className="ml-2">Repository lab</Badge>}
-                    {e.premium ? <Badge tone="accent" className="ml-2">Premium</Badge> : !hasPremium && <Badge tone="ok" className="ml-2">Free</Badge>}
+                    {e.premium ? <Badge tone="accent" className="ml-2">{openAccess && !hasPremium ? FREE_FOR_NOW : "Premium"}</Badge> : !hasPremium && <Badge tone="ok" className="ml-2">Free</Badge>}
                     {forfeited(progress, e.id) && <Badge className="ml-2">Solution viewed</Badge>}
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted">{unlocked || locked ? e.summary : `Opens after Chapter ${e.prerequisite}${needs ? `: ${needs.title}` : ""}.`}</p>
                   </td>

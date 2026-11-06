@@ -44,6 +44,20 @@ build and grade (21 scenarios, 10 seeds, 622 grades) and CI requires an exact ma
 - `exercise_solutions`: answer keys. No browser can read them (no grants at all); only the coach function does.
 - `content_publisher`: the CI role. It can add content and move catalog pointers, but cannot rewrite or delete a
   revision, and has no access to learner data. All of this is tested in `tests/db/content-rls.test.ts`.
+- **Open access (migration 0021):** a temporary switch, the `open_access` row of `site_flags`. While it is on,
+  `has_premium()` is true for every signed-in learner, so Premium exercises, lab repositories, lessons and
+  solutions open to them, and the site drops its locks while still labelling Premium as "Premium · free for now".
+  Sign-in, fair use and the AI coach's entitlement check do not change, and no entitlement is written, so turning
+  it off restores Premium exactly. The owner flips it in the SQL editor; nothing needs a deploy:
+
+  ```sql
+  update public.site_flags set enabled = true,  updated_at = now() where name = 'open_access';  -- open
+  update public.site_flags set enabled = false, updated_at = now() where name = 'open_access';  -- revert
+  ```
+
+  The site reads the switch once per page load, so open tabs follow it on their next load. Tested in
+  `tests/db/open-access.test.ts` and `tests/app/open-access.test.ts`. Preview it locally with
+  `VITE_PREVIEW_PLAN=open`.
 
 ## Scaling, and the cost of growth
 
